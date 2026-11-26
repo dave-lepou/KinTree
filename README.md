@@ -18,6 +18,7 @@ If you are opening this codebase for the first time, here is how the main files 
 3. **`src/utils/supabaseClient.ts` (The Database Bridge):** Reads your Supabase keys from `.env` and creates a reusable `supabase` client so any component can talk to the database or check login status.
 4. **`src/App.tsx` (The Main Shell & Session Tracker):** Acts as the persistent page layout. It checks if a user is currently logged in (`getSession`) and listens for login/logout changes (`onAuthStateChange`).
 5. **`src/components/Login.tsx` (Authentication):** Handles email and password sign-in using `supabase.auth.signInWithPassword`.
+6. **`src/models/database.ts` (Data Shapes & Types):** Defines TypeScript interfaces (`UserProfile`, `Organization`, `UserRole`) so the frontend knows the exact shape of data returned from Supabase.
 
 ---
 
@@ -29,10 +30,12 @@ Follow these steps to run Kintree on your own machine:
 ```bash
 git clone [https://github.com/dave-lepou/KinTree.git](https://github.com/dave-lepou/KinTree.git)
 cd KinTree
+```
 
 ### 2. Install Dependencies
 ```bash
 npm install
+```
 
 ### 3. Set up Environment Variables
 For security, API keys are never pushed to GitHub. Create a new file named .env in the root folder (right next to package.json) and add your Supabase credentials:
@@ -45,6 +48,7 @@ VITE_SUPABASE_ANON_KEY=your_supabase_publishable_key
 ### 4. Start the Development Server
 ```bash
 npm run dev
+```
 
 ---
 
@@ -65,6 +69,12 @@ npm run dev
 ⚬	Built the Login component (src/components/Login.tsx) with loading, success, and error states.
 ⚬	Updated src/App.tsx to track active user sessions across page refreshes and added a Log Out button.
 ⚬	Verified login and logout using the seeded admin account.
+
+### Phase 4: User Profiles & Multi-Tenant Context
+⚬	 Defined TypeScript interfaces for user profiles, roles (`admin`, `staff`, `parent`), and organizations in `src/models/database.ts`.
+⚬	 Updated `src/App.tsx` to query the `profiles` table (joined with `organizations`) whenever a user logs in.
+⚬	 Displayed the logged-in user's name, role badge, and organization in the app header and welcome dashboard.
+
 
 ---
 
