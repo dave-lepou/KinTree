@@ -1,4 +1,83 @@
-# React + TypeScript + Vite
+# Kintree 🌳
+
+Kintree is a multi-tenant after-school childcare and community management web app. It connects children, parents, staff, and venue administrators under one roof while keeping each organization's data separate and secure.
+
+## Tech Stack
+* **Frontend:** React, TypeScript, Vite, React Router
+* **Backend & Database:** Supabase (PostgreSQL + Supabase Auth)
+* **Data Hosting & Privacy:** Hosted on Supabase's Oceania (Sydney) servers to align with New Zealand's Privacy Act 2020 for handling sensitive children's information.
+
+---
+
+## Project Architecture (How It Works)
+
+If you are opening this codebase for the first time, here is how the main files connect:
+
+1. **`src/main.tsx` (The Starting Point):** Mounts the React app to the browser and wraps everything in `<RouterProvider>` so navigation works across the app.
+2. **`src/router.tsx` (The Traffic Controller):** Maps URL paths (like `/`) to the components that should render on screen.
+3. **`src/utils/supabaseClient.ts` (The Database Bridge):** Reads your Supabase keys from `.env` and creates a reusable `supabase` client so any component can talk to the database or check login status.
+4. **`src/App.tsx` (The Main Shell & Session Tracker):** Acts as the persistent page layout. It checks if a user is currently logged in (`getSession`) and listens for login/logout changes (`onAuthStateChange`).
+5. **`src/components/Login.tsx` (Authentication):** Handles email and password sign-in using `supabase.auth.signInWithPassword`.
+
+---
+
+## Getting Started Locally
+
+Follow these steps to run Kintree on your own machine:
+
+### 1. Clone the Repository
+```bash
+git clone [https://github.com/dave-lepou/KinTree.git](https://github.com/dave-lepou/KinTree.git)
+cd KinTree
+
+### 2. Install Dependencies
+```bash
+npm install
+
+### 3. Set up Environment Variables
+For security, API keys are never pushed to GitHub. Create a new file named .env in the root folder (right next to package.json) and add your Supabase credentials:
+env
+VITE_SUPABASE_URL=your_supabase_project_url
+VITE_SUPABASE_ANON_KEY=your_supabase_publishable_key
+
+(You can find these in your Supabase Dashboard under Project Settings → API Keys and the Connect button at the top).
+
+### 4. Start the Development Server
+```bash
+npm run dev
+
+---
+
+## My Build Log
+
+### Phase 1: Database & Compliance Planning
+⚬	Researched NZ Privacy Act 2020 requirements for children's medical and dietary data.
+⚬	Designed the relational schema (organizations, venues, profiles, children, attendance, posts) and created the tables in Supabase (Sydney region).
+⚬	Seeded an initial organization, venue, and admin profile linked to a Supabase Auth User UUID.
+
+###	Phase 2: Frontend Foundation & Routing
+⚬	Initialized the React + TypeScript + Vite project.
+⚬	Configured React Router (src/router.tsx) and connected it in src/main.tsx.
+⚬	Set up .gitignore so .env credentials stay off GitHub.
+⚬	Built a temporary ConnectionTest component to confirm the frontend could read data from the organizations table.
+
+### Phase 3: Authentication & Session Management
+⚬	Built the Login component (src/components/Login.tsx) with loading, success, and error states.
+⚬	Updated src/App.tsx to track active user sessions across page refreshes and added a Log Out button.
+⚬	Verified login and logout using the seeded admin account.
+
+---
+
+## Git Workflow
+
+I've used feature branches for each step so main always stays stable:
+	1.	Create a branch from main: git checkout -b feature/your-feature-name
+	2.	Commit changes in small steps with clear messages.
+	3.	Merge back into main once tested and working.
+
+---
+
+# React + TypeScript + Vite Template
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
