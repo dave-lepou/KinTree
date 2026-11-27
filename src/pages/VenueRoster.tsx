@@ -30,7 +30,7 @@ export default function VenueRoster() {
 
   useEffect(() => {
     async function loadRosterData() {
-      if (!venueId) return
+      if (!venueId || profile.role === 'parent') return
       setLoading(true)
       setError(null)
 
@@ -173,6 +173,19 @@ export default function VenueRoster() {
     }
 
     setSavingChildId(null)
+  }
+
+  if (profile.role === 'parent') {
+    return (
+      <div>
+        <p style={{ marginBottom: '1rem' }}>
+          You do not have permission to view the full venue roll call.
+        </p>
+        <Link to="/" style={{ color: '#2c5e43', fontWeight: 'bold' }}>
+          ← Back to Whānau Dashboard
+        </Link>
+      </div>
+    )
   }
 
   if (loading) return <p>Loading venue roster...</p>

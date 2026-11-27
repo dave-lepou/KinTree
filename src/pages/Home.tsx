@@ -1,18 +1,21 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router'
 import { useUserProfile } from '../hooks/useUserProfile'
 import { supabase } from '../utils/supabaseClient'
 import type { Venue } from '../models/database'
-import { Link } from 'react-router'
+import ParentDashboard from '../components/ParentDashboard'
 
 export default function Home() {
   const { profile } = useUserProfile()
+  const isStaffOrAdmin = profile.role === 'admin' || profile.role === 'staff'
   const [venues, setVenues] = useState<Venue[]>([])
-  const [loading, setLoading] = useState<boolean>(true)
+  const [loading, setLoading] = useState<boolean>(isStaffOrAdmin)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
+    if (!isStaffOrAdmin) return
+
     async function fetchVenues() {
-      setLoading(true)
       const { data, error } = await supabase
         .from('venues')
         .select('id, organization_id, name, address')
@@ -33,9 +36,7 @@ export default function Home() {
     }
 
     fetchVenues()
-  }, [])
-
-  const isStaffOrAdmin = profile.role === 'admin' || profile.role === 'staff'
+  }, [isStaffOrAdmin])
 
   return (
     <div>
@@ -107,15 +108,7 @@ export default function Home() {
           )}
         </section>
       ) : (
-        <section>
-          <h3 style={{ marginBottom: '0.75rem' }}>Whānau Dashboard</h3>
-          <div style={cardStyle}>
-            <p>
-              Welcome to your parent portal. Here you will see your
-              children&apos;s daily check-in status and Kidz Zone updates.
-            </p>
-          </div>
-        </section>
+        <ParentDashboard />
       )}
     </div>
   )

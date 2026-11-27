@@ -23,6 +23,7 @@ If you are opening this codebase for the first time, here is how the main files 
 8. **`src/pages/Home.tsx` (Role-Based Dashboard):** Renders tailored views based on user role (`admin`/`staff` vs. `parent`) and fetches organization-scoped venues.
 9. **`supabase/rls_policies.sql` (Database Security):** PostgreSQL Row Level Security policies ensuring users can only read and modify records belonging to their own organization.
 10. **`src/pages/VenueRoster.tsx` (Daily Roll Call & Roster):** Displays enrolled children at a selected venue (including medical and dietary alerts) and lets staff/admins record daily attendance (`present`, `absent`, `picked-up`).
+11. **`src/components/ParentDashboard.tsx` (Whānau Portal):** Displays a logged-in parent's enrolled children, venue details, medical/dietary info on file, and live daily attendance status.
 
 ---
 
@@ -89,6 +90,10 @@ npm run dev
 - Added `Child` and `AttendanceRecord` TypeScript interfaces to `src/models/database.ts`.
 - Linked venue cards on the Home dashboard to dynamic `/venues/:venueId` roster routes.
 - Built `src/pages/VenueRoster.tsx` to display enrolled children, highlight medical/dietary requirements, and insert or update daily attendance records in Supabase.
+
+### Phase 7: Parent (Whānau) Dashboard & Route Privacy Guard
+- Built `src/components/ParentDashboard.tsx` to display a parent's linked children and live attendance badges (`Checked In`, `Marked Absent`, `Picked Up`, `Awaiting Check-In`).
+- Added a role guard to `src/pages/VenueRoster.tsx` so parent accounts cannot access the full venue roll call.
 
 ---
 
