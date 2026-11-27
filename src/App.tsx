@@ -11,25 +11,22 @@ export default function App() {
   const [profileLoading, setProfileLoading] = useState<boolean>(false)
 
   useEffect(() => {
-    // 1. Check initial session
     supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session)
     })
 
-    // 2. Listen for auth changes
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
       setSession(session)
       if (!session) {
-        setProfile(null) // Clear profile on logout
+        setProfile(null)
       }
     })
 
     return () => subscription.unsubscribe()
   }, [])
 
-  // 3. Fetch profile whenever the session user changes
   useEffect(() => {
     async function fetchUserProfile(userId: string) {
       setProfileLoading(true)
@@ -41,8 +38,15 @@ export default function App() {
 
       if (error) {
         console.error('Error fetching profile:', error.message)
-      } else {
-        setProfile(data as UserProfile)
+      } else if (data) {
+        setProfile({
+          id: data.id,
+          organizationId: data.organization_id,
+          role: data.role,
+          name: data.name,
+          email: data.email,
+          organizations: data.organizations,
+        })
       }
       setProfileLoading(false)
     }
@@ -92,7 +96,7 @@ export default function App() {
 
       <nav style={{ display: 'flex', gap: '0.5rem', marginBottom: '2rem' }}>
         <Link to="/" style={navButtonStyle}>
-          Home
+          Dashboard
         </Link>
       </nav>
 
@@ -100,27 +104,13 @@ export default function App() {
         <Login />
       ) : profileLoading ? (
         <p>Loading your Kintree profile...</p>
+      ) : profile ? (
+        <Outlet context={{ profile }} />
       ) : (
-        <div
-          style={{
-            padding: '1.5rem',
-            background: '#ecfdf5',
-            border: '1px solid #a7f3d0',
-            borderRadius: '8px',
-          }}
-        >
-          <h3>Kia ora, {profile?.name || 'friend'}! 🎉</h3>
-          <p style={{ marginTop: '0.5rem' }}>
-            <strong>Organization:</strong>{' '}
-            {profile?.organizations?.name ?? 'Unassigned'}
-          </p>
-          <p style={{ marginTop: '0.25rem' }}>
-            <strong>Role:</strong> {profile?.role}
-          </p>
-        </div>
+        <p>
+          No profile found for this account. Please contact your administrator.
+        </p>
       )}
-
-      <Outlet />
     </div>
   )
 }

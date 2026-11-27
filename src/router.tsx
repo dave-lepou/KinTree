@@ -4,10 +4,11 @@ import {
   Route,
 } from 'react-router'
 import App from './App'
+import Home from './pages/Home'
 
 const routes = createRoutesFromElements(
   <Route path="/" element={<App />}>
-    {/* this is where ill put in my "child" route paths */}
+    <Route index element={<Home />} />
   </Route>,
 )
 

@@ -5,11 +5,18 @@ export interface Organization {
   name: string
 }
 
+export interface Venue {
+  id: number
+  organizationId: number
+  name: string
+  address: string | null
+}
+
 export interface UserProfile {
   id: string
-  organization_id: number
+  organizationId: number
   role: UserRole
   name: string
   email: string
-  organizations?: Organization // Joined data from the organizations table
+  organizations?: Organization
 }

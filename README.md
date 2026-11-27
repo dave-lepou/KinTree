@@ -19,6 +19,10 @@ If you are opening this codebase for the first time, here is how the main files 
 4. **`src/App.tsx` (The Main Shell & Session Tracker):** Acts as the persistent page layout. It checks if a user is currently logged in (`getSession`) and listens for login/logout changes (`onAuthStateChange`).
 5. **`src/components/Login.tsx` (Authentication):** Handles email and password sign-in using `supabase.auth.signInWithPassword`.
 6. **`src/models/database.ts` (Data Shapes & Types):** Defines TypeScript interfaces (`UserProfile`, `Organization`, `UserRole`) so the frontend knows the exact shape of data returned from Supabase.
+7. **`src/hooks/useUserProfile.ts` (Profile Context Hook):** Provides a clean `useUserProfile()` hook so child routes inside `<Outlet />` can read the logged-in user's profile and role.
+8. **`src/pages/Home.tsx` (Role-Based Dashboard):** Renders tailored views based on user role (`admin`/`staff` vs. `parent`) and fetches organization-scoped venues.
+9. **`supabase/rls_policies.sql` (Database Security):** PostgreSQL Row Level Security policies ensuring users can only read and modify records belonging to their own organization.
+
 
 ---
 
@@ -74,6 +78,13 @@ npm run dev
 ⚬	 Defined TypeScript interfaces for user profiles, roles (`admin`, `staff`, `parent`), and organizations in `src/models/database.ts`.
 ⚬	 Updated `src/App.tsx` to query the `profiles` table (joined with `organizations`) whenever a user logs in.
 ⚬	 Displayed the logged-in user's name, role badge, and organization in the app header and welcome dashboard.
+
+### Phase 5: Row Level Security (RLS) & Role-Based Dashboards
+- Enabled PostgreSQL Row Level Security across all 6 tables (`organizations`, `venues`, `profiles`, `children`, `attendance`, `posts`) using helper functions (`get_my_org_id()` and `get_my_role()`).
+- Version-controlled the security policies in `supabase/rls_policies.sql`.
+- Shared logged-in user profile data through React Router's `<Outlet context />` and a custom `useUserProfile` hook.
+- Built the role-based `Home` dashboard (`src/pages/Home.tsx`) displaying organization venues for admins and staff.
+
 
 
 ---
