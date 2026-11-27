@@ -1,3 +1,4 @@
+// src/components/ParentDashboard.tsx
 import { useEffect, useState } from 'react'
 import { supabase } from '../utils/supabaseClient'
 import type { AttendanceStatus } from '../models/database'
@@ -21,10 +22,6 @@ export default function ParentDashboard() {
 
   useEffect(() => {
     async function loadWhanauData() {
-      setLoading(true)
-      setError(null)
-
-      // 1. Fetch parent's children + joined venue name (RLS automatically filters to parent_id = auth.uid())
       const { data: childrenData, error: childrenError } = await supabase
         .from('children')
         .select('id, name, medical_notes, dietary_requirements, venues(name)')
@@ -42,7 +39,6 @@ export default function ParentDashboard() {
         return
       }
 
-      // 2. Fetch today's attendance records for those children
       const childIds = childrenData.map((c) => c.id)
       const { data: attData, error: attError } = await supabase
         .from('attendance')
@@ -62,7 +58,6 @@ export default function ParentDashboard() {
       })
 
       const mapped: ParentChildCard[] = childrenData.map((c) => {
-        // Supabase returns joined single relations as an object (or array depending on schema inference)
         const venueObj = Array.isArray(c.venues) ? c.venues[0] : c.venues
         return {
           id: c.id,

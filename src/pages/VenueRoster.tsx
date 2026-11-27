@@ -112,7 +112,7 @@ export default function VenueRoster() {
     }
 
     loadRosterData()
-  }, [venueId, today])
+  }, [venueId, today, profile.role])
 
   const handleStatusChange = async (
     childId: number,
@@ -122,7 +122,6 @@ export default function VenueRoster() {
     const existingRecord = attendanceMap[childId]
 
     if (existingRecord) {
-      // Update today's existing attendance row
       const { data, error } = await supabase
         .from('attendance')
         .update({
@@ -146,7 +145,6 @@ export default function VenueRoster() {
         }))
       }
     } else {
-      // Insert a new attendance row for today
       const { data, error } = await supabase
         .from('attendance')
         .insert({

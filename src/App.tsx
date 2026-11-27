@@ -94,11 +94,21 @@ export default function App() {
         )}
       </header>
 
-      <nav style={{ display: 'flex', gap: '0.5rem', marginBottom: '2rem' }}>
-        <Link to="/" style={navButtonStyle}>
-          Dashboard
-        </Link>
-      </nav>
+      {session && profile && (
+        <header>
+          <nav style={{ display: 'flex', gap: '0.5rem', marginBottom: '2rem' }}>
+            <Link to="/" style={navButtonStyle}>
+              Dashboard
+            </Link>
+            <Link to="/kidz-zone" style={navButtonStyle}>
+              Kidz Zone
+            </Link>
+            <Link to="/private-feed" style={navButtonStyle}>
+              Private Feed
+            </Link>
+          </nav>
+        </header>
+      )}
 
       {!session ? (
         <Login />

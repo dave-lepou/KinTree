@@ -40,3 +40,34 @@ export interface AttendanceRecord {
   status: AttendanceStatus
   checkedInBy: string | null
 }
+
+export type PostType = 'kidz-zone' | 'private-feed'
+
+export interface Post {
+  id: number
+  authorId: string
+  venueId: number
+  type: PostType
+  targetFamilyId: string | null
+  title: string
+  content: string
+  imageUrl: string | null
+  createdAt: string
+  authorName?: string
+}
+
+export interface PostReaction {
+  id: number
+  postId: number
+  userId: string
+  createdAt: string
+}
+
+export interface PostComment {
+  id: number
+  postId: number
+  authorId: string
+  content: string
+  createdAt: string
+  authorName?: string
+}
