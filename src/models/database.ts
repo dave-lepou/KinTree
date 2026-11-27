@@ -20,3 +20,23 @@ export interface UserProfile {
   email: string
   organizations?: Organization
 }
+
+export type AttendanceStatus = 'present' | 'absent' | 'picked-up'
+
+export interface Child {
+  id: number
+  parentId: string
+  venueId: number
+  name: string
+  imageUrl: string | null
+  medicalNotes: string | null
+  dietaryRequirements: string | null
+}
+
+export interface AttendanceRecord {
+  id: number
+  childId: number
+  date: string
+  status: AttendanceStatus
+  checkedInBy: string | null
+}

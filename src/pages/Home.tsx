@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useUserProfile } from '../hooks/useUserProfile'
 import { supabase } from '../utils/supabaseClient'
 import type { Venue } from '../models/database'
+import { Link } from 'react-router'
 
 export default function Home() {
   const { profile } = useUserProfile()
@@ -66,18 +67,41 @@ export default function Home() {
           ) : (
             <div style={{ display: 'grid', gap: '1rem' }}>
               {venues.map((venue) => (
-                <div key={venue.id} style={cardStyle}>
-                  <h4>{venue.name}</h4>
-                  <p
-                    style={{
-                      color: '#4b5563',
-                      fontSize: '0.9rem',
-                      marginTop: '0.25rem',
-                    }}
-                  >
-                    {venue.address || 'No address listed'}
-                  </p>
-                </div>
+                <Link
+                  key={venue.id}
+                  to={`/venues/${venue.id}`}
+                  style={{ textDecoration: 'none', color: 'inherit' }}
+                >
+                  <div style={cardStyle}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                      }}
+                    >
+                      <h4>{venue.name}</h4>
+                      <span
+                        style={{
+                          color: '#2c5e43',
+                          fontWeight: 'bold',
+                          fontSize: '0.9rem',
+                        }}
+                      >
+                        Open Roster →
+                      </span>
+                    </div>
+                    <p
+                      style={{
+                        color: '#4b5563',
+                        fontSize: '0.9rem',
+                        marginTop: '0.25rem',
+                      }}
+                    >
+                      {venue.address || 'No address listed'}
+                    </p>
+                  </div>
+                </Link>
               ))}
             </div>
           )}

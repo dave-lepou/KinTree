@@ -22,7 +22,7 @@ If you are opening this codebase for the first time, here is how the main files 
 7. **`src/hooks/useUserProfile.ts` (Profile Context Hook):** Provides a clean `useUserProfile()` hook so child routes inside `<Outlet />` can read the logged-in user's profile and role.
 8. **`src/pages/Home.tsx` (Role-Based Dashboard):** Renders tailored views based on user role (`admin`/`staff` vs. `parent`) and fetches organization-scoped venues.
 9. **`supabase/rls_policies.sql` (Database Security):** PostgreSQL Row Level Security policies ensuring users can only read and modify records belonging to their own organization.
-
+10. **`src/pages/VenueRoster.tsx` (Daily Roll Call & Roster):** Displays enrolled children at a selected venue (including medical and dietary alerts) and lets staff/admins record daily attendance (`present`, `absent`, `picked-up`).
 
 ---
 
@@ -85,7 +85,10 @@ npm run dev
 - Shared logged-in user profile data through React Router's `<Outlet context />` and a custom `useUserProfile` hook.
 - Built the role-based `Home` dashboard (`src/pages/Home.tsx`) displaying organization venues for admins and staff.
 
-
+### Phase 6: Venue Roster & Daily Attendance Check-In
+- Added `Child` and `AttendanceRecord` TypeScript interfaces to `src/models/database.ts`.
+- Linked venue cards on the Home dashboard to dynamic `/venues/:venueId` roster routes.
+- Built `src/pages/VenueRoster.tsx` to display enrolled children, highlight medical/dietary requirements, and insert or update daily attendance records in Supabase.
 
 ---
 
