@@ -71,3 +71,22 @@ export interface PostComment {
   createdAt: string
   authorName?: string
 }
+
+export interface Organization {
+  id: number
+  name: string
+  inviteCode?: string | null
+}
+
+export type ChildStatus = 'active' | 'pending'
+
+export interface Child {
+  id: number
+  parentId: string
+  venueId: number
+  name: string
+  imageUrl: string | null
+  medicalNotes: string | null
+  dietaryRequirements: string | null
+  status?: ChildStatus
+}

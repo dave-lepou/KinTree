@@ -8,6 +8,7 @@ import Home from './pages/Home'
 import VenueRoster from './pages/VenueRoster'
 import KidzZone from './pages/KidzZone'
 import PrivateFeed from './components/PrivateFeed'
+import AdminManage from './pages/AdminManage'
 
 const routes = createRoutesFromElements(
   <Route path="/" element={<App />}>
@@ -15,6 +16,7 @@ const routes = createRoutesFromElements(
     <Route path="venues/:venueId" element={<VenueRoster />} />
     <Route path="/kidz-zone" element={<KidzZone />} />
     <Route path="/private-feed" element={<PrivateFeed />} />
+    <Route path="/admin" element={<AdminManage />} />
   </Route>,
 )
 

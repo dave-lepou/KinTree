@@ -106,6 +106,11 @@ export default function App() {
             <Link to="/private-feed" style={navButtonStyle}>
               Private Feed
             </Link>
+            {profile.role === 'admin' && (
+              <Link to="/admin" style={navButtonStyle}>
+                Admin
+              </Link>
+            )}
           </nav>
         </header>
       )}
