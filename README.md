@@ -24,6 +24,10 @@ If you are opening this codebase for the first time, here is how the main files 
 9. **`supabase/rls_policies.sql` (Database Security):** PostgreSQL Row Level Security policies ensuring users can only read and modify records belonging to their own organization.
 10. **`src/pages/VenueRoster.tsx` (Daily Roll Call & Roster):** Displays enrolled children at a selected venue (including medical and dietary alerts) and lets staff/admins record daily attendance (`present`, `absent`, `picked-up`).
 11. **`src/components/ParentDashboard.tsx` (Whānau Portal):** Displays a logged-in parent's enrolled children, venue details, medical/dietary info on file, and live daily attendance status.
+12. **`src/pages/KidzZone.tsx` & `src/components/PrivateFeed.tsx` (Community & Whānau Spaces):** Provides kid-friendly activities/content and family-scoped photo/feed posts backed by public Supabase Storage serving (`posts-photos`).
+13. **`src/pages/StaffZone.tsx` (Internal Kaimahi & Admin Hub):** Provides pinned staff announcements and internal team messaging restricted to `staff` and `admin` users.
+14. **`src/pages/AdminManage.tsx` (Admin Governance):** Allows administrators to manage organization invite codes, approve or decline whānau enrolment requests, enrol/edit tamariki, manage venues, assign member roles (`parent`, `staff`, `admin`), and allocate staff to specific sites (`staff_venues`).
+
 
 ---
 
@@ -94,6 +98,15 @@ npm run dev
 ### Phase 7: Parent (Whānau) Dashboard & Route Privacy Guard
 - Built `src/components/ParentDashboard.tsx` to display a parent's linked children and live attendance badges (`Checked In`, `Marked Absent`, `Picked Up`, `Awaiting Check-In`).
 - Added a role guard to `src/pages/VenueRoster.tsx` so parent accounts cannot access the full venue roll call.
+
+### Phase 8: Whānau Onboarding, Kidz Zone & Private Feed
+- Added invite-code parent registration and enrolment approval workflows so whānau can sign up and request child enrolment.
+- Built KidzZone (/kidz-zone) and PrivateFeed (/private-feed) with public Supabase Storage serving (posts-photos) for feed images and navbar visibility control on login.
+
+### Phase 9: Staff Zone, Role Management & Site-Scoped Assignments
+- Added staff_venues and is_assigned_to_venue() to scope kaimahi (staff) access to assigned sites while keeping full organization control with admins.
+- Built src/pages/StaffZone.tsx (/staff-zone) for pinned staff announcements and internal team messaging, visible only to staff and admin accounts.
+- Updated src/pages/AdminManage.tsx with role management (parent, staff, admin) and venue assignment checkboxes, and filtered src/pages/Home.tsx so staff only see their assigned venues.
 
 ---
 
