@@ -1,4 +1,3 @@
-// src/pages/VenueRoster.tsx
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { useUserProfile } from '../hooks/useUserProfile'
@@ -14,6 +13,9 @@ export default function VenueRoster() {
   const { venueId } = useParams()
   const { profile } = useUserProfile()
 
+  const today = new Date().toLocaleDateString('en-CA') // YYYY-MM-DD
+  const [selectedDate, setSelectedDate] = useState<string>(today)
+
   const [venue, setVenue] = useState<Venue | null>(null)
   const [children, setChildren] = useState<Child[]>([])
   const [attendanceMap, setAttendanceMap] = useState<
@@ -23,55 +25,62 @@ export default function VenueRoster() {
   const [savingChildId, setSavingChildId] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  // Local YYYY-MM-DD string for database queries
-  const today = new Date().toLocaleDateString('en-CA')
-  // Display format DD-MM-YYYY for NZ UI
-  const displayDate = today.split('-').reverse().join('-')
+  const displayDate = selectedDate.split('-').reverse().join('-')
+  const isToday = selectedDate === today
 
+  const shiftDate = (days: number) => {
+    const [year, month, day] = selectedDate.split('-').map(Number)
+    const dateObj = new Date(year, month - 1, day + days)
+    setSelectedDate(dateObj.toLocaleDateString('en-CA'))
+  }
+
+  // 1. Load Venue & Active Children when venueId changes
   useEffect(() => {
-    async function loadRosterData() {
+    async function loadVenueAndChildren() {
       if (!venueId || profile.role === 'parent') return
       setLoading(true)
       setError(null)
 
       const numericVenueId = Number(venueId)
 
-      // 1. Fetch venue info
-      const { data: venueData, error: venueError } = await supabase
-        .from('venues')
-        .select('id, organization_id, name, address')
-        .eq('id', numericVenueId)
-        .single()
+      const [venueRes, childrenRes] = await Promise.all([
+        supabase
+          .from('venues')
+          .select('id, organization_id, name, address')
+          .eq('id', numericVenueId)
+          .single(),
+        supabase
+          .from('children')
+          .select(
+            'id, parent_id, venue_id, name, image_url, medical_notes, dietary_requirements, status',
+          )
+          .eq('venue_id', numericVenueId)
+          .eq('status', 'active')
+          .order('name'),
+      ])
 
-      if (venueError) {
-        setError(venueError.message)
+      if (venueRes.error) {
+        setError(venueRes.error.message)
         setLoading(false)
         return
       }
 
-      setVenue({
-        id: venueData.id,
-        organizationId: venueData.organization_id,
-        name: venueData.name,
-        address: venueData.address,
-      })
+      if (venueRes.data) {
+        setVenue({
+          id: venueRes.data.id,
+          organizationId: venueRes.data.organization_id,
+          name: venueRes.data.name,
+          address: venueRes.data.address,
+        })
+      }
 
-      // 2. Fetch children enrolled at this venue
-      const { data: childrenData, error: childrenError } = await supabase
-        .from('children')
-        .select(
-          'id, parent_id, venue_id, name, image_url, medical_notes, dietary_requirements',
-        )
-        .eq('venue_id', numericVenueId)
-        .order('name')
-
-      if (childrenError) {
-        setError(childrenError.message)
+      if (childrenRes.error) {
+        setError(childrenRes.error.message)
         setLoading(false)
         return
       }
 
-      const mappedChildren: Child[] = (childrenData || []).map((c) => ({
+      const mappedChildren: Child[] = (childrenRes.data || []).map((c) => ({
         id: c.id,
         parentId: c.parent_id,
         venueId: c.venue_id,
@@ -79,40 +88,49 @@ export default function VenueRoster() {
         imageUrl: c.image_url,
         medicalNotes: c.medical_notes,
         dietaryRequirements: c.dietary_requirements,
+        status: c.status,
       }))
       setChildren(mappedChildren)
-
-      // 3. Fetch today's attendance for those children
-      if (mappedChildren.length > 0) {
-        const childIds = mappedChildren.map((c) => c.id)
-        const { data: attData, error: attError } = await supabase
-          .from('attendance')
-          .select('id, child_id, date, status, checked_in_by')
-          .in('child_id', childIds)
-          .eq('date', today)
-
-        if (attError) {
-          setError(attError.message)
-        } else if (attData) {
-          const map: Record<number, AttendanceRecord> = {}
-          attData.forEach((a) => {
-            map[a.child_id] = {
-              id: a.id,
-              childId: a.child_id,
-              date: a.date,
-              status: a.status as AttendanceStatus,
-              checkedInBy: a.checked_in_by,
-            }
-          })
-          setAttendanceMap(map)
-        }
-      }
-
       setLoading(false)
     }
 
-    loadRosterData()
-  }, [venueId, today, profile.role])
+    loadVenueAndChildren()
+  }, [venueId, profile.role])
+
+  // 2. Load Attendance Records whenever children or selectedDate changes
+  useEffect(() => {
+    async function loadAttendanceForDate() {
+      if (children.length === 0) {
+        setAttendanceMap({})
+        return
+      }
+
+      const childIds = children.map((c) => c.id)
+      const { data: attData, error: attError } = await supabase
+        .from('attendance')
+        .select('id, child_id, date, status, checked_in_by')
+        .in('child_id', childIds)
+        .eq('date', selectedDate)
+
+      if (attError) {
+        setError(attError.message)
+      } else {
+        const map: Record<number, AttendanceRecord> = {}
+        ;(attData || []).forEach((a) => {
+          map[a.child_id] = {
+            id: a.id,
+            childId: a.child_id,
+            date: a.date,
+            status: a.status as AttendanceStatus,
+            checkedInBy: a.checked_in_by,
+          }
+        })
+        setAttendanceMap(map)
+      }
+    }
+
+    loadAttendanceForDate()
+  }, [children, selectedDate])
 
   const handleStatusChange = async (
     childId: number,
@@ -149,7 +167,7 @@ export default function VenueRoster() {
         .from('attendance')
         .insert({
           child_id: childId,
-          date: today,
+          date: selectedDate,
           status: newStatus,
           checked_in_by: profile.id,
         })
@@ -192,6 +210,18 @@ export default function VenueRoster() {
 
   const canMarkAttendance = profile.role === 'admin' || profile.role === 'staff'
 
+  const presentCount = children.filter(
+    (c) => attendanceMap[c.id]?.status === 'present',
+  ).length
+  const absentCount = children.filter(
+    (c) => attendanceMap[c.id]?.status === 'absent',
+  ).length
+  const pickedUpCount = children.filter(
+    (c) => attendanceMap[c.id]?.status === 'picked-up',
+  ).length
+  const unmarkedCount =
+    children.length - (presentCount + absentCount + pickedUpCount)
+
   return (
     <div>
       <div style={{ marginBottom: '1.25rem' }}>
@@ -208,17 +238,133 @@ export default function VenueRoster() {
       </div>
 
       <section style={headerCardStyle}>
-        <h2>{venue.name} — Daily Roll Call</h2>
-        <p
-          style={{ color: '#4b5563', fontSize: '0.9rem', marginTop: '0.25rem' }}
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'flex-start',
+            flexWrap: 'wrap',
+            gap: '1rem',
+          }}
         >
-          {venue.address || 'No address listed'} &nbsp;|&nbsp;{' '}
-          <strong>Date:</strong> {displayDate}
-        </p>
+          <div>
+            <h2>{venue.name} — Roll Call</h2>
+            <p
+              style={{
+                color: '#4b5563',
+                fontSize: '0.9rem',
+                marginTop: '0.25rem',
+              }}
+            >
+              {venue.address || 'No address listed'} &nbsp;|&nbsp;{' '}
+              <strong>Viewing Date:</strong> {displayDate}{' '}
+              {isToday && (
+                <span
+                  style={{
+                    marginLeft: '0.35rem',
+                    padding: '0.1rem 0.45rem',
+                    background: '#2c5e43',
+                    color: 'white',
+                    borderRadius: '999px',
+                    fontSize: '0.75rem',
+                  }}
+                >
+                  Today
+                </span>
+              )}
+            </p>
+          </div>
+
+          {/* Date Controls */}
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.4rem',
+              flexWrap: 'wrap',
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => shiftDate(-1)}
+              style={dateNavButtonStyle}
+              title="Previous day"
+            >
+              ← Prev
+            </button>
+            <input
+              type="date"
+              value={selectedDate}
+              max={today}
+              onChange={(e) => {
+                if (e.target.value) setSelectedDate(e.target.value)
+              }}
+              style={{
+                padding: '0.4rem 0.6rem',
+                borderRadius: '6px',
+                border: '1px solid #9ca3af',
+                fontSize: '0.88rem',
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => shiftDate(1)}
+              disabled={isToday}
+              style={{
+                ...dateNavButtonStyle,
+                opacity: isToday ? 0.5 : 1,
+                cursor: isToday ? 'not-allowed' : 'pointer',
+              }}
+              title="Next day"
+            >
+              Next →
+            </button>
+            {!isToday && (
+              <button
+                type="button"
+                onClick={() => setSelectedDate(today)}
+                style={{
+                  ...dateNavButtonStyle,
+                  background: '#2c5e43',
+                  color: 'white',
+                  border: 'none',
+                }}
+              >
+                Today
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Summary Strip */}
+        <div
+          style={{
+            display: 'flex',
+            gap: '0.75rem',
+            flexWrap: 'wrap',
+            marginTop: '1rem',
+            paddingTop: '0.85rem',
+            borderTop: '1px solid #a7f3d0',
+            fontSize: '0.85rem',
+          }}
+        >
+          <span style={summaryPillStyle('#dcfce7', '#166534')}>
+            ✅ Present: <strong>{presentCount}</strong>
+          </span>
+          <span style={summaryPillStyle('#dbeafe', '#1e40af')}>
+            🚗 Picked Up: <strong>{pickedUpCount}</strong>
+          </span>
+          <span style={summaryPillStyle('#fee2e2', '#991b1b')}>
+            ❌ Absent: <strong>{absentCount}</strong>
+          </span>
+          <span style={summaryPillStyle('#f3f4f6', '#374151')}>
+            ⏳ Unmarked: <strong>{unmarkedCount}</strong>
+          </span>
+        </div>
       </section>
 
       {children.length === 0 ? (
-        <p>No children enrolled at this venue yet.</p>
+        <p>No active tamariki enrolled at this venue yet.</p>
       ) : (
         <div style={{ display: 'grid', gap: '1rem' }}>
           {children.map((child) => {
@@ -300,6 +446,26 @@ const childCardStyle: React.CSSProperties = {
   border: '1px solid #e5e7eb',
   borderRadius: '8px',
   boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
+}
+
+const dateNavButtonStyle: React.CSSProperties = {
+  padding: '0.4rem 0.65rem',
+  background: '#ffffff',
+  color: '#1f2937',
+  border: '1px solid #9ca3af',
+  borderRadius: '6px',
+  fontSize: '0.85rem',
+  fontWeight: 'bold',
+  cursor: 'pointer',
+}
+
+function summaryPillStyle(bg: string, color: string): React.CSSProperties {
+  return {
+    padding: '0.25rem 0.65rem',
+    background: bg,
+    color,
+    borderRadius: '999px',
+  }
 }
 
 const alertTextStyle: React.CSSProperties = {

@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react'
 import { useUserProfile } from '../hooks/useUserProfile'
 import { supabase } from '../utils/supabaseClient'
-import type { Child, Venue } from '../models/database'
+import type { AttendanceStatus, Child, Venue } from '../models/database'
 
 export default function ParentDashboard() {
   const { profile } = useUserProfile()
   const [children, setChildren] = useState<Child[]>([])
   const [venues, setVenues] = useState<Venue[]>([])
+  const [todayAttendance, setTodayAttendance] = useState<
+    Record<number, AttendanceStatus>
+  >({})
   const [loading, setLoading] = useState(true)
   const [showEnrolForm, setShowEnrolForm] = useState(false)
 
@@ -18,6 +21,9 @@ export default function ParentDashboard() {
   const [submitting, setSubmitting] = useState(false)
   const [feedback, setFeedback] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+
+  const today = new Date().toLocaleDateString('en-CA') // YYYY-MM-DD
+  const displayDate = today.split('-').reverse().join('-')
 
   useEffect(() => {
     loadParentData()
@@ -38,19 +44,19 @@ export default function ParentDashboard() {
         .order('name'),
     ])
 
+    let mappedChildren: Child[] = []
     if (childrenRes.data) {
-      setChildren(
-        childrenRes.data.map((c) => ({
-          id: c.id,
-          parentId: c.parent_id,
-          venueId: c.venue_id,
-          name: c.name,
-          imageUrl: c.image_url,
-          medicalNotes: c.medical_notes,
-          dietaryRequirements: c.dietary_requirements,
-          status: c.status,
-        })),
-      )
+      mappedChildren = childrenRes.data.map((c) => ({
+        id: c.id,
+        parentId: c.parent_id,
+        venueId: c.venue_id,
+        name: c.name,
+        imageUrl: c.image_url,
+        medicalNotes: c.medical_notes,
+        dietaryRequirements: c.dietary_requirements,
+        status: c.status,
+      }))
+      setChildren(mappedChildren)
     }
 
     if (venuesRes.data) {
@@ -63,6 +69,27 @@ export default function ParentDashboard() {
       setVenues(mappedVenues)
       if (mappedVenues.length > 0 && venueId === '') {
         setVenueId(mappedVenues[0].id)
+      }
+    }
+
+    // Fetch today's attendance for active children
+    const activeIds = mappedChildren
+      .filter((c) => c.status !== 'pending')
+      .map((c) => c.id)
+
+    if (activeIds.length > 0) {
+      const { data: attData } = await supabase
+        .from('attendance')
+        .select('child_id, status')
+        .in('child_id', activeIds)
+        .eq('date', today)
+
+      if (attData) {
+        const statusMap: Record<number, AttendanceStatus> = {}
+        attData.forEach((row) => {
+          statusMap[row.child_id] = row.status as AttendanceStatus
+        })
+        setTodayAttendance(statusMap)
       }
     }
 
@@ -102,6 +129,27 @@ export default function ParentDashboard() {
     setSubmitting(false)
   }
 
+  function renderAttendanceBadge(status?: AttendanceStatus) {
+    if (status === 'present') {
+      return (
+        <span style={pillStyle('#dcfce7', '#166534')}>
+          ✅ Checked In (Present)
+        </span>
+      )
+    }
+    if (status === 'picked-up') {
+      return <span style={pillStyle('#dbeafe', '#1e40af')}>🚗 Picked Up</span>
+    }
+    if (status === 'absent') {
+      return (
+        <span style={pillStyle('#fee2e2', '#991b1b')}>❌ Marked Absent</span>
+      )
+    }
+    return (
+      <span style={pillStyle('#f3f4f6', '#4b5563')}>🕒 Not Checked In Yet</span>
+    )
+  }
+
   if (loading) return <p>Loading your whānau dashboard...</p>
 
   return (
@@ -115,7 +163,15 @@ export default function ParentDashboard() {
           gap: '0.75rem',
         }}
       >
-        <h3>Your Tamariki ({children.length})</h3>
+        <div>
+          <h3 style={{ margin: 0 }}>Your Tamariki ({children.length})</h3>
+          <p
+            style={{ margin: '0.2rem 0 0', fontSize: '0.85rem', color: '#555' }}
+          >
+            Today&apos;s Roll Status ({displayDate})
+          </p>
+        </div>
+
         <button
           type="button"
           onClick={() => {
@@ -264,6 +320,7 @@ export default function ParentDashboard() {
           {children.map((child) => {
             const venue = venues.find((v) => v.id === child.venueId)
             const isPending = child.status === 'pending'
+            const status = todayAttendance[child.id]
 
             return (
               <div
@@ -280,21 +337,18 @@ export default function ParentDashboard() {
                     display: 'flex',
                     justifyContent: 'space-between',
                     alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: '0.5rem',
                   }}
                 >
                   <h4 style={{ margin: 0 }}>{child.name}</h4>
-                  <span
-                    style={{
-                      padding: '0.2rem 0.55rem',
-                      borderRadius: '999px',
-                      fontSize: '0.75rem',
-                      fontWeight: 'bold',
-                      background: isPending ? '#fef3c7' : '#dcfce7',
-                      color: isPending ? '#92400e' : '#166534',
-                    }}
-                  >
-                    {isPending ? '⏳ Pending Admin Approval' : '✅ Enrolled'}
-                  </span>
+                  {isPending ? (
+                    <span style={pillStyle('#fef3c7', '#92400e')}>
+                      ⏳ Pending Admin Approval
+                    </span>
+                  ) : (
+                    renderAttendanceBadge(status)
+                  )}
                 </div>
                 <p
                   style={{
@@ -334,6 +388,17 @@ export default function ParentDashboard() {
       )}
     </div>
   )
+}
+
+function pillStyle(bg: string, color: string): React.CSSProperties {
+  return {
+    padding: '0.22rem 0.6rem',
+    borderRadius: '999px',
+    fontSize: '0.78rem',
+    fontWeight: 'bold',
+    background: bg,
+    color,
+  }
 }
 
 const labelStyle: React.CSSProperties = {
