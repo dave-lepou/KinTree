@@ -72,11 +72,16 @@ export default function App() {
   const isStaffOrAdmin = profile?.role === 'staff' || profile?.role === 'admin'
 
   const navItems = [
-    { to: '/', label: 'Dashboard', icon: LayoutDashboard, show: true },
+    {
+      to: '/',
+      label: profile?.role === 'parent' ? 'My Whānau' : 'Dashboard',
+      icon: LayoutDashboard,
+      show: true,
+    },
     { to: '/kidz-zone', label: 'Kidz Zone', icon: Sparkles, show: true },
     {
       to: '/private-feed',
-      label: 'Private Feed',
+      label: 'WhānauZone',
       icon: HeartHandshake,
       show: true,
     },

@@ -108,6 +108,12 @@ npm run dev
 - Built src/pages/StaffZone.tsx (/staff-zone) for pinned staff announcements and internal team messaging, visible only to staff and admin accounts.
 - Updated src/pages/AdminManage.tsx with role management (parent, staff, admin) and venue assignment checkboxes, and filtered src/pages/Home.tsx so staff only see their assigned venues.
 
+### Phase 10: Dark Forest UI Polish, Attendance Query Alignment & Two-Code Kaimahi Onboarding
+- Restyled core views (`Login`, `Home`, `VenueRoster`, `StaffZone`, `AdminManage`) around the dark forest-green design system.
+- Updated `VenueRoster.tsx` to query and write `attendance` records by `child_id` and `date` (avoiding missing `venue_id` column errors on `attendance`).
+- Added `staff_invite_code` to `organizations`, updated `handle_new_user()` and the `on_auth_user_created` trigger on `auth.users` to assign `parent` or `staff` roles from invite codes, and added a **Whānau / Parent** vs. **Kaimahi / Staff** selector in `Login.tsx`.
+- Refactored `AdminManage.tsx` with separate **Kaimahi & Admins** (`staff` ↔ `admin` role updates + inline site checkboxes) and searchable **Whānau / Parents** collapsible accordions.
+
 ---
 
 ## Git Workflow

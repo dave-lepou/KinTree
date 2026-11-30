@@ -10,15 +10,15 @@ export default function Home() {
   const { profile } = useUserProfile()
   const isStaffOrAdmin = profile.role === 'admin' || profile.role === 'staff'
   const [venues, setVenues] = useState<Venue[]>([])
-  const [loading, setLoading] = useState<boolean>(isStaffOrAdmin)
+  const [parentVenues, setParentVenues] = useState<Venue[]>([])
+  const [loading, setLoading] = useState<boolean>(true)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!isStaffOrAdmin) return
-
     let cancelled = false
 
-    async function fetchVenues() {
+    async function loadDashboardData() {
+      setLoading(true)
       setError(null)
 
       if (profile.role === 'admin') {
@@ -33,15 +33,16 @@ export default function Home() {
         if (error) {
           setError(error.message)
         } else if (data) {
-          const mappedVenues: Venue[] = data.map((v) => ({
-            id: v.id,
-            organizationId: v.organization_id,
-            name: v.name,
-            address: v.address,
-          }))
-          setVenues(mappedVenues)
+          setVenues(
+            data.map((v) => ({
+              id: v.id,
+              organizationId: v.organization_id,
+              name: v.name,
+              address: v.address,
+            })),
+          )
         }
-      } else {
+      } else if (profile.role === 'staff') {
         const { data, error } = await supabase
           .from('staff_venues')
           .select('venue_id, venues(id, organization_id, name, address)')
@@ -66,17 +67,67 @@ export default function Home() {
             .sort((a: Venue, b: Venue) => a.name.localeCompare(b.name))
           setVenues(mappedVenues)
         }
+      } else {
+        const { data, error } = await supabase
+          .from('children')
+          .select('venue_id, venues(id, organization_id, name, address)')
+          .eq('parent_id', profile.id)
+          .neq('status', 'pending')
+
+        if (cancelled) return
+
+        if (!error && data) {
+          const uniqueVenuesMap = new Map<number, Venue>()
+          for (const row of data as any[]) {
+            const v = Array.isArray(row.venues) ? row.venues[0] : row.venues
+            if (v && !uniqueVenuesMap.has(v.id)) {
+              uniqueVenuesMap.set(v.id, {
+                id: v.id,
+                organizationId: v.organization_id,
+                name: v.name,
+                address: v.address,
+              })
+            }
+          }
+          setParentVenues(Array.from(uniqueVenuesMap.values()))
+        }
       }
 
       setLoading(false)
     }
 
-    void fetchVenues()
+    void loadDashboardData()
 
     return () => {
       cancelled = true
     }
-  }, [isStaffOrAdmin, profile.id, profile.organizationId, profile.role])
+  }, [profile.id, profile.organizationId, profile.role])
+
+  const getContextPillLabel = () => {
+    if (loading) {
+      return profile.organizations?.name ?? 'Loading...'
+    }
+
+    if (profile.role === 'parent') {
+      if (parentVenues.length === 0) {
+        return profile.organizations?.name ?? 'Kintree Childcare Provider'
+      }
+      return parentVenues.map((v) => v.name).join(' • ')
+    }
+
+    if (venues.length === 0) {
+      return profile.role === 'staff'
+        ? 'No Site Assigned'
+        : (profile.organizations?.name ?? 'All Sites')
+    }
+
+    if (venues.length === 1) {
+      return venues[0].name
+    }
+
+    const names = venues.map((v) => v.name).join(' • ')
+    return profile.role === 'admin' ? `All Sites (${names})` : names
+  }
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
@@ -88,7 +139,7 @@ export default function Home() {
         <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2 text-xs font-semibold text-emerald-200/85 sm:text-sm">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-forest-950/75 px-3 py-1">
             <Building2 className="h-3.5 w-3.5 text-moss-400" />
-            {profile.organizations?.name ?? 'Unassigned'}
+            {getContextPillLabel()}
           </span>
           <span className="inline-flex items-center rounded-full border border-emerald-400/30 bg-forest-950/75 px-3 py-1 text-moss-300 uppercase">
             {profile.role}
