@@ -1,5 +1,27 @@
-import { useCallback, useEffect, useState } from 'react'
-import { useOutletContext } from 'react-router'
+import { useEffect, useState } from 'react'
+import { Link, useOutletContext } from 'react-router'
+import {
+  ShieldCheck,
+  ShieldAlert,
+  Clock,
+  CheckCircle2,
+  XCircle,
+  KeyRound,
+  Users,
+  UserCheck,
+  MapPin,
+  Baby,
+  Pencil,
+  Plus,
+  Building2,
+  HeartPulse,
+  Utensils,
+  Save,
+  X,
+  ChevronDown,
+  ChevronRight,
+  Search,
+} from 'lucide-react'
 import { supabase } from '../utils/supabaseClient'
 import type { Child, UserProfile, UserRole, Venue } from '../models/database'
 
@@ -9,6 +31,7 @@ interface OutletContextType {
 
 export default function AdminManage() {
   const { profile } = useOutletContext<OutletContextType>()
+  const isAdmin = profile.role === 'admin'
 
   const [venues, setVenues] = useState<Venue[]>([])
   const [members, setMembers] = useState<UserProfile[]>([])
@@ -16,12 +39,22 @@ export default function AdminManage() {
     {},
   )
   const [children, setChildren] = useState<Child[]>([])
+
+  // Invite Codes
   const [inviteCode, setInviteCode] = useState<string>('')
-  const [savingCode, setSavingCode] = useState(false)
+  const [staffInviteCode, setStaffInviteCode] = useState<string>('')
+  const [savingCodes, setSavingCodes] = useState(false)
+
+  // Accordion & Search UI State
+  const [kaimahiOpen, setKaimahiOpen] = useState(true)
+  const [whanauOpen, setWhanauOpen] = useState(false)
+  const [whanauSearch, setWhanauSearch] = useState('')
+
   const [updatingRoleId, setUpdatingRoleId] = useState<string | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(isAdmin)
   const [error, setError] = useState<string | null>(null)
   const [successMsg, setSuccessMsg] = useState<string | null>(null)
+  const [refreshKey, setRefreshKey] = useState(0)
 
   // New Child Form State
   const [childName, setChildName] = useState('')
@@ -44,99 +77,114 @@ export default function AdminManage() {
   const [venueAddress, setVenueAddress] = useState('')
   const [submittingVenue, setSubmittingVenue] = useState(false)
 
-  const fetchAdminData = useCallback(async () => {
-    setLoading(true)
-    setError(null)
-
-    const [orgRes, venuesRes, profilesRes, childrenRes, staffVenuesRes] =
-      await Promise.all([
-        supabase
-          .from('organizations')
-          .select('invite_code')
-          .eq('id', profile.organizationId)
-          .single(),
-        supabase
-          .from('venues')
-          .select('*')
-          .eq('organization_id', profile.organizationId)
-          .order('name'),
-        supabase
-          .from('profiles')
-          .select('*')
-          .eq('organization_id', profile.organizationId)
-          .order('name'),
-        supabase.from('children').select('*').order('name'),
-        supabase.from('staff_venues').select('profile_id, venue_id'),
-      ])
-
-    if (orgRes.data?.invite_code) {
-      setInviteCode(orgRes.data.invite_code)
-    }
-
-    if (venuesRes.error) {
-      setError(`Venues error: ${venuesRes.error.message}`)
-    } else if (venuesRes.data) {
-      const mappedVenues: Venue[] = venuesRes.data.map((v) => ({
-        id: v.id,
-        organizationId: v.organization_id,
-        name: v.name,
-        address: v.address,
-      }))
-      setVenues(mappedVenues)
-      if (mappedVenues.length > 0) {
-        setSelectedVenueId((prev) => (prev === '' ? mappedVenues[0].id : prev))
-      }
-    }
-
-    if (profilesRes.error) {
-      setError(`Members error: ${profilesRes.error.message}`)
-    } else if (profilesRes.data) {
-      const mappedMembers: UserProfile[] = profilesRes.data.map((p) => ({
-        id: p.id,
-        organizationId: p.organization_id,
-        role: p.role,
-        name: p.name,
-        email: p.email,
-      }))
-      setMembers(mappedMembers)
-    }
-
-    if (!staffVenuesRes.error && staffVenuesRes.data) {
-      const nextMap: Record<string, number[]> = {}
-      staffVenuesRes.data.forEach(
-        (row: { profile_id: string; venue_id: number }) => {
-          if (!nextMap[row.profile_id]) nextMap[row.profile_id] = []
-          nextMap[row.profile_id].push(row.venue_id)
-        },
-      )
-      setStaffVenueMap(nextMap)
-    }
-
-    if (childrenRes.error) {
-      setError(`Children error: ${childrenRes.error.message}`)
-    } else if (childrenRes.data) {
-      const mappedChildren: Child[] = childrenRes.data.map((c) => ({
-        id: c.id,
-        parentId: c.parent_id,
-        venueId: c.venue_id,
-        name: c.name,
-        imageUrl: c.image_url,
-        medicalNotes: c.medical_notes,
-        dietaryRequirements: c.dietary_requirements,
-        status: c.status || 'active',
-      }))
-      setChildren(mappedChildren)
-    }
-
-    setLoading(false)
-  }, [profile.organizationId])
-
   useEffect(() => {
-    void fetchAdminData()
-  }, [fetchAdminData])
+    if (!isAdmin) return
+
+    let cancelled = false
+
+    async function loadAdminData() {
+      const [orgRes, venuesRes, profilesRes, childrenRes, staffVenuesRes] =
+        await Promise.all([
+          supabase
+            .from('organizations')
+            .select('invite_code, staff_invite_code')
+            .eq('id', profile.organizationId)
+            .single(),
+          supabase
+            .from('venues')
+            .select('*')
+            .eq('organization_id', profile.organizationId)
+            .order('name'),
+          supabase
+            .from('profiles')
+            .select('*')
+            .eq('organization_id', profile.organizationId)
+            .order('name'),
+          supabase.from('children').select('*').order('name'),
+          supabase.from('staff_venues').select('profile_id, venue_id'),
+        ])
+
+      if (cancelled) return
+
+      if (orgRes.data?.invite_code) {
+        setInviteCode(orgRes.data.invite_code)
+      }
+      if (orgRes.data?.staff_invite_code) {
+        setStaffInviteCode(orgRes.data.staff_invite_code)
+      }
+
+      if (venuesRes.error) {
+        setError(`Venues error: ${venuesRes.error.message}`)
+      } else if (venuesRes.data) {
+        const mappedVenues: Venue[] = venuesRes.data.map((v) => ({
+          id: v.id,
+          organizationId: v.organization_id,
+          name: v.name,
+          address: v.address,
+        }))
+        setVenues(mappedVenues)
+        if (mappedVenues.length > 0) {
+          setSelectedVenueId((prev) =>
+            prev === '' ? mappedVenues[0].id : prev,
+          )
+        }
+      }
+
+      if (profilesRes.error) {
+        setError(`Members error: ${profilesRes.error.message}`)
+      } else if (profilesRes.data) {
+        const mappedMembers: UserProfile[] = profilesRes.data.map((p) => ({
+          id: p.id,
+          organizationId: p.organization_id,
+          role: p.role,
+          name: p.name,
+          email: p.email,
+        }))
+        setMembers(mappedMembers)
+      }
+
+      if (!staffVenuesRes.error && staffVenuesRes.data) {
+        const nextMap: Record<string, number[]> = {}
+        staffVenuesRes.data.forEach(
+          (row: { profile_id: string; venue_id: number }) => {
+            if (!nextMap[row.profile_id]) nextMap[row.profile_id] = []
+            nextMap[row.profile_id].push(row.venue_id)
+          },
+        )
+        setStaffVenueMap(nextMap)
+      }
+
+      if (childrenRes.error) {
+        setError(`Children error: ${childrenRes.error.message}`)
+      } else if (childrenRes.data) {
+        const mappedChildren: Child[] = childrenRes.data.map((c) => ({
+          id: c.id,
+          parentId: c.parent_id,
+          venueId: c.venue_id,
+          name: c.name,
+          imageUrl: c.image_url,
+          medicalNotes: c.medical_notes,
+          dietaryRequirements: c.dietary_requirements,
+          status: c.status || 'active',
+        }))
+        setChildren(mappedChildren)
+      }
+
+      setLoading(false)
+    }
+
+    void loadAdminData()
+
+    return () => {
+      cancelled = true
+    }
+  }, [isAdmin, profile.organizationId, refreshKey])
+
+  const triggerReload = () => setRefreshKey((k) => k + 1)
 
   async function handleRoleChange(member: UserProfile, newRole: UserRole) {
     if (member.id === profile.id) return
+    if (newRole !== 'staff' && newRole !== 'admin') return
 
     setUpdatingRoleId(member.id)
     setError(null)
@@ -201,27 +249,42 @@ export default function AdminManage() {
     }
   }
 
-  async function handleUpdateInviteCode(e: React.FormEvent) {
+  async function handleUpdateInviteCodes(e: React.FormEvent) {
     e.preventDefault()
-    if (!inviteCode.trim()) return
+    if (!inviteCode.trim() || !staffInviteCode.trim()) return
 
-    setSavingCode(true)
+    const formattedWhanau = inviteCode.trim().toUpperCase()
+    const formattedStaff = staffInviteCode.trim().toUpperCase()
+
+    if (formattedWhanau === formattedStaff) {
+      setError(
+        'Whānau and Kaimahi invite codes must be different to protect role access.',
+      )
+      return
+    }
+
+    setSavingCodes(true)
     setError(null)
     setSuccessMsg(null)
 
-    const formattedCode = inviteCode.trim().toUpperCase()
     const { error: codeError } = await supabase
       .from('organizations')
-      .update({ invite_code: formattedCode })
+      .update({
+        invite_code: formattedWhanau,
+        staff_invite_code: formattedStaff,
+      })
       .eq('id', profile.organizationId)
 
     if (codeError) {
-      setError(`Failed to update invite code: ${codeError.message}`)
+      setError(`Failed to update invite codes: ${codeError.message}`)
     } else {
-      setInviteCode(formattedCode)
-      setSuccessMsg(`Whānau invite code updated to "${formattedCode}".`)
+      setInviteCode(formattedWhanau)
+      setStaffInviteCode(formattedStaff)
+      setSuccessMsg(
+        `Invite codes updated — Whānau: "${formattedWhanau}" • Kaimahi: "${formattedStaff}".`,
+      )
     }
-    setSavingCode(false)
+    setSavingCodes(false)
   }
 
   async function handleApproveEnrolment(child: Child) {
@@ -239,7 +302,7 @@ export default function AdminManage() {
       setSuccessMsg(
         `${child.name} has been approved and added to the active roll!`,
       )
-      await fetchAdminData()
+      triggerReload()
     }
   }
 
@@ -256,7 +319,7 @@ export default function AdminManage() {
       setError(`Failed to decline enrolment: ${deleteError.message}`)
     } else {
       setSuccessMsg(`Enrolment request for ${child.name} was removed.`)
-      await fetchAdminData()
+      triggerReload()
     }
   }
 
@@ -285,7 +348,7 @@ export default function AdminManage() {
       setSelectedParentId('')
       setMedicalNotes('')
       setDietaryRequirements('')
-      await fetchAdminData()
+      triggerReload()
     }
 
     setSubmittingChild(false)
@@ -322,7 +385,7 @@ export default function AdminManage() {
     } else {
       setEditingChildId(null)
       setSuccessMsg('Tamaiti details updated.')
-      await fetchAdminData()
+      triggerReload()
     }
   }
 
@@ -346,59 +409,94 @@ export default function AdminManage() {
       setSuccessMsg(`Venue "${venueName.trim()}" added!`)
       setVenueName('')
       setVenueAddress('')
-      await fetchAdminData()
+      triggerReload()
     }
 
     setSubmittingVenue(false)
   }
 
-  if (profile.role !== 'admin') {
+  if (!isAdmin) {
     return (
-      <div style={cardStyle}>
-        <h2>Access Restricted</h2>
-        <p>Only organisation administrators can access this page.</p>
+      <div className="mx-auto max-w-lg rounded-2xl border border-rose-400/35 bg-rose-950/60 p-6 text-center text-rose-200 shadow-lg">
+        <ShieldAlert className="mx-auto mb-2 h-7 w-7 text-rose-300" />
+        <h2 className="text-lg font-bold text-rose-200">Access Restricted</h2>
+        <p className="mt-1 text-sm text-rose-200/80">
+          Only organisation administrators can access this page.
+        </p>
+        <Link
+          to="/"
+          className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-moss-500 px-4 py-2 text-xs font-bold text-forest-950 transition hover:bg-moss-400"
+        >
+          Back to Dashboard
+        </Link>
       </div>
     )
   }
 
   if (loading) {
-    return <p>Loading administration tools...</p>
+    return (
+      <div className="mx-auto max-w-2xl rounded-2xl border border-emerald-500/20 bg-forest-800/75 p-6 text-center text-sm text-emerald-200/80">
+        Loading administration tools...
+      </div>
+    )
   }
 
+  const kaimahiMembers = members.filter(
+    (m) => m.role === 'staff' || m.role === 'admin',
+  )
   const parents = members.filter((m) => m.role === 'parent')
-  const staffMembers = members.filter((m) => m.role === 'staff')
   const pendingChildren = children.filter((c) => c.status === 'pending')
   const activeChildren = children.filter((c) => c.status !== 'pending')
 
+  const filteredParents = parents.filter((parent) => {
+    const q = whanauSearch.trim().toLowerCase()
+    if (!q) return true
+    const linkedKids = children.filter((c) => c.parentId === parent.id)
+    const kidMatch = linkedKids.some((c) => c.name.toLowerCase().includes(q))
+    return (
+      parent.name.toLowerCase().includes(q) ||
+      parent.email.toLowerCase().includes(q) ||
+      kidMatch
+    )
+  })
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
-      <div>
-        <h2>Admin Management 🛠️</h2>
-        <p style={{ color: '#555' }}>
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+      {/* Header Banner */}
+      <section className="rounded-2xl border border-emerald-500/25 bg-forest-800/90 p-5 text-center shadow-lg sm:text-left">
+        <h2 className="inline-flex items-center gap-2 text-2xl font-bold text-moss-300">
+          <ShieldCheck className="h-5 w-5 text-moss-400" />
+          Admin Management
+        </h2>
+        <p className="mt-1 text-xs text-emerald-200/75 sm:text-sm">
           Approve whānau enrolments, manage kaimahi roles &amp; site
           assignments, and configure venues for{' '}
-          <strong>{profile.organizations?.name}</strong>.
+          <strong className="text-moss-200">
+            {profile.organizations?.name}
+          </strong>
+          .
         </p>
-      </div>
+      </section>
 
-      {error && <div style={errorBoxStyle}>{error}</div>}
-      {successMsg && <div style={successBoxStyle}>{successMsg}</div>}
+      {error && (
+        <div className="rounded-2xl border border-rose-400/35 bg-rose-950/65 px-4 py-3 text-center text-xs font-semibold text-rose-200 sm:text-sm">
+          {error}
+        </div>
+      )}
+      {successMsg && (
+        <div className="rounded-2xl border border-moss-400/40 bg-emerald-950/80 px-4 py-3 text-center text-xs font-semibold text-moss-200 sm:text-sm">
+          {successMsg}
+        </div>
+      )}
 
       {/* SECTION 0: PENDING ENROLMENT APPROVALS */}
       {pendingChildren.length > 0 && (
-        <section
-          style={{
-            ...cardStyle,
-            border: '2px solid #f59e0b',
-            background: '#fffbeb',
-          }}
-        >
-          <h3 style={{ marginTop: 0, color: '#92400e' }}>
-            ⏳ Pending Whānau Enrolment Requests ({pendingChildren.length})
+        <section className="rounded-2xl border-2 border-amber-400/50 bg-forest-800/95 p-5 shadow-lg">
+          <h3 className="mb-3.5 inline-flex items-center gap-2 text-base font-bold text-amber-300 sm:text-lg">
+            <Clock className="h-5 w-5" />
+            Pending Whānau Enrolment Requests ({pendingChildren.length})
           </h3>
-          <div
-            style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}
-          >
+          <div className="flex flex-col gap-3">
             {pendingChildren.map((child) => {
               const venue = venues.find((v) => v.id === child.venueId)
               const parent = members.find((m) => m.id === child.parentId)
@@ -406,66 +504,53 @@ export default function AdminManage() {
               return (
                 <div
                   key={child.id}
-                  style={{
-                    ...listItemStyle,
-                    background: '#ffffff',
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    flexWrap: 'wrap',
-                    gap: '1rem',
-                  }}
+                  className="flex flex-col justify-between gap-4 rounded-xl border border-amber-400/30 bg-forest-950/80 p-4 text-left sm:flex-row sm:items-center"
                 >
-                  <div>
-                    <strong style={{ fontSize: '1.05rem' }}>
+                  <div className="space-y-1">
+                    <strong className="text-base font-bold text-moss-200">
                       {child.name}
                     </strong>
-                    <p style={{ margin: '0.2rem 0', fontSize: '0.88rem' }}>
-                      <strong>Requested Venue:</strong>{' '}
-                      {venue?.name || 'Unknown'} | <strong>Parent:</strong>{' '}
+                    <p className="text-xs text-emerald-200/80 sm:text-sm">
+                      <span className="font-semibold text-moss-300">
+                        Requested Venue:
+                      </span>{' '}
+                      {venue?.name || 'Unknown'} •{' '}
+                      <span className="font-semibold text-moss-300">
+                        Parent:
+                      </span>{' '}
                       {parent ? `${parent.name} (${parent.email})` : 'Unknown'}
                     </p>
-                    {child.medicalNotes && (
-                      <p
-                        style={{
-                          margin: '0.2rem 0',
-                          fontSize: '0.85rem',
-                          color: '#b91c1c',
-                        }}
-                      >
-                        🩺 Medical: {child.medicalNotes}
-                      </p>
-                    )}
-                    {child.dietaryRequirements && (
-                      <p
-                        style={{
-                          margin: '0.2rem 0',
-                          fontSize: '0.85rem',
-                          color: '#92400e',
-                        }}
-                      >
-                        🥗 Dietary: {child.dietaryRequirements}
-                      </p>
-                    )}
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {child.medicalNotes && (
+                        <span className="inline-flex items-center gap-1 rounded-lg border border-rose-400/35 bg-rose-950/60 px-2.5 py-0.5 text-xs font-semibold text-rose-200">
+                          <HeartPulse className="h-3.5 w-3.5 text-rose-300" />
+                          Medical: {child.medicalNotes}
+                        </span>
+                      )}
+                      {child.dietaryRequirements && (
+                        <span className="inline-flex items-center gap-1 rounded-lg border border-amber-400/35 bg-amber-950/60 px-2.5 py-0.5 text-xs font-semibold text-amber-200">
+                          <Utensils className="h-3.5 w-3.5 text-amber-300" />
+                          Dietary: {child.dietaryRequirements}
+                        </span>
+                      )}
+                    </div>
                   </div>
 
-                  <div style={{ display: 'flex', gap: '0.5rem' }}>
+                  <div className="flex shrink-0 gap-2">
                     <button
                       type="button"
                       onClick={() => handleApproveEnrolment(child)}
-                      style={primaryButtonStyle}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-moss-500 px-3.5 py-2 text-xs font-bold text-forest-950 shadow-sm transition hover:bg-moss-400"
                     >
-                      ✅ Approve
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Approve
                     </button>
                     <button
                       type="button"
                       onClick={() => handleDeclineEnrolment(child)}
-                      style={{
-                        ...secondaryButtonStyle,
-                        background: '#fee2e2',
-                        color: '#991b1b',
-                      }}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-rose-400/35 bg-rose-950/70 px-3.5 py-2 text-xs font-bold text-rose-200 transition hover:bg-rose-900/80"
                     >
+                      <XCircle className="h-3.5 w-3.5" />
                       Decline
                     </button>
                   </div>
@@ -476,196 +561,311 @@ export default function AdminManage() {
         </section>
       )}
 
-      {/* SECTION 1: WHĀNAU INVITE CODE */}
-      <section style={cardStyle}>
-        <h3 style={{ marginTop: 0 }}>Whānau Registration Invite Code 🔑</h3>
-        <p style={{ fontSize: '0.88rem', color: '#555', marginTop: 0 }}>
-          Share this code with parents so they can create their own Kintree
-          account and request enrolment for their tamariki.
+      {/* SECTION 1: ORGANISATION INVITE CODES (WHĀNAU & KAIMAHI) */}
+      <section className="rounded-2xl border border-emerald-500/25 bg-forest-800/90 p-5 text-left shadow-lg">
+        <h3 className="inline-flex items-center gap-2 text-base font-bold text-moss-300">
+          <KeyRound className="h-4 w-4 text-moss-400" />
+          Registration Invite Codes
+        </h3>
+        <p className="mt-1 mb-4 text-xs text-emerald-200/75 sm:text-sm">
+          Use separate codes so parents register as{' '}
+          <strong className="text-moss-200">Whānau</strong> and new team members
+          onboard directly as{' '}
+          <strong className="text-moss-200">Kaimahi / Staff</strong>.
         </p>
-        <form
-          onSubmit={handleUpdateInviteCode}
-          style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}
-        >
-          <input
-            type="text"
-            value={inviteCode}
-            onChange={(e) => setInviteCode(e.target.value)}
-            placeholder="e.g. KINTREE2026"
-            style={{ ...inputStyle, maxWidth: '240px', fontWeight: 'bold' }}
-          />
+        <form onSubmit={handleUpdateInviteCodes} className="space-y-3.5">
+          <div className="grid gap-3.5 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-emerald-200">
+                Whānau / Parent Invite Code *
+              </label>
+              <input
+                type="text"
+                required
+                value={inviteCode}
+                onChange={(e) => setInviteCode(e.target.value)}
+                placeholder="e.g. KINTREE2026"
+                className="w-full rounded-xl border border-emerald-500/30 bg-forest-950/85 px-3.5 py-2 text-sm font-bold tracking-wider text-moss-200 uppercase placeholder-emerald-400/40 focus:border-moss-400 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-emerald-200">
+                Kaimahi / Staff Invite Code *
+              </label>
+              <input
+                type="text"
+                required
+                value={staffInviteCode}
+                onChange={(e) => setStaffInviteCode(e.target.value)}
+                placeholder="e.g. KAIMAHI2026"
+                className="w-full rounded-xl border border-emerald-500/30 bg-forest-950/85 px-3.5 py-2 text-sm font-bold tracking-wider text-moss-200 uppercase placeholder-emerald-400/40 focus:border-moss-400 focus:outline-none"
+              />
+            </div>
+          </div>
+
           <button
             type="submit"
-            disabled={savingCode}
-            style={secondaryButtonStyle}
+            disabled={savingCodes}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-moss-500 px-4 py-2 text-xs font-bold text-forest-950 transition hover:bg-moss-400 disabled:opacity-60"
           >
-            {savingCode ? 'Saving...' : 'Update Code'}
+            <Save className="h-3.5 w-3.5" />
+            {savingCodes ? 'Saving...' : 'Save Invite Codes'}
           </button>
         </form>
       </section>
 
-      {/* SECTION 2: TEAM & WHĀNAU ROLES */}
-      <section style={cardStyle}>
-        <h3 style={{ marginTop: 0 }}>
-          Team &amp; Whānau Members ({members.length})
-        </h3>
-        <p style={{ fontSize: '0.88rem', color: '#555', marginTop: 0 }}>
-          Assign <strong>Staff</strong> (kaimahi) or <strong>Admin</strong>{' '}
-          roles. Staff have restricted shift access to assigned rolls,
-          allergies, and the Staff Zone.
-        </p>
-
-        <div
-          style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}
+      {/* SECTION 2A: KAIMAHI & ADMINS (COLLAPSIBLE ACCORDION) */}
+      <section className="overflow-hidden rounded-2xl border border-emerald-500/25 bg-forest-800/90 shadow-lg">
+        <button
+          type="button"
+          onClick={() => setKaimahiOpen((prev) => !prev)}
+          className="flex w-full cursor-pointer items-center justify-between gap-3 p-5 text-left transition hover:bg-forest-800"
         >
-          {members.map((member) => {
-            const isSelf = member.id === profile.id
-            const isUpdating = updatingRoleId === member.id
+          <div className="flex items-center gap-2.5">
+            <UserCheck className="h-5 w-5 text-moss-400" />
+            <div>
+              <h3 className="text-base font-bold text-moss-300">
+                Kaimahi &amp; Admins ({kaimahiMembers.length})
+              </h3>
+              <p className="text-xs text-emerald-200/70">
+                Promote kaimahi to Admin and assign site roll permissions
+              </p>
+            </div>
+          </div>
+          <span className="inline-flex items-center gap-1 rounded-xl border border-emerald-500/25 bg-forest-950/75 px-2.5 py-1 text-xs font-semibold text-moss-200">
+            {kaimahiOpen ? (
+              <>
+                Hide <ChevronDown className="h-4 w-4 text-moss-400" />
+              </>
+            ) : (
+              <>
+                Show <ChevronRight className="h-4 w-4 text-moss-400" />
+              </>
+            )}
+          </span>
+        </button>
 
-            return (
-              <div
-                key={member.id}
-                style={{
-                  ...listItemStyle,
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  flexWrap: 'wrap',
-                  gap: '0.75rem',
-                }}
-              >
-                <div>
-                  <strong>{member.name}</strong>{' '}
-                  {isSelf && (
-                    <span style={{ fontSize: '0.8rem', color: '#2c5e43' }}>
-                      (You)
-                    </span>
-                  )}
-                  <p
-                    style={{
-                      margin: '0.15rem 0 0',
-                      fontSize: '0.85rem',
-                      color: '#555',
-                    }}
+        {kaimahiOpen && (
+          <div className="border-t border-emerald-500/20 p-5 pt-4 text-left">
+            <div className="flex flex-col gap-3">
+              {kaimahiMembers.map((member) => {
+                const isSelf = member.id === profile.id
+                const isUpdating = updatingRoleId === member.id
+                const assignedIds = staffVenueMap[member.id] || []
+
+                return (
+                  <div
+                    key={member.id}
+                    className="rounded-xl border border-emerald-500/20 bg-forest-950/75 p-4"
                   >
-                    {member.email}
-                  </p>
-                </div>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <strong className="text-sm font-bold text-moss-200">
+                          {member.name}
+                        </strong>{' '}
+                        {isSelf && (
+                          <span className="text-xs font-semibold text-moss-400">
+                            (You)
+                          </span>
+                        )}
+                        <p className="text-xs text-emerald-200/70">
+                          {member.email}
+                        </p>
+                      </div>
 
-                <select
-                  disabled={isSelf || isUpdating}
-                  value={member.role}
-                  onChange={(e) =>
-                    handleRoleChange(member, e.target.value as UserRole)
-                  }
-                  style={{
-                    padding: '0.4rem 0.65rem',
-                    borderRadius: '4px',
-                    border: '1px solid #9ca3af',
-                    fontWeight: 'bold',
-                    background: isSelf ? '#e5e7eb' : '#ffffff',
-                    cursor: isSelf ? 'not-allowed' : 'pointer',
-                  }}
-                >
-                  <option value="parent">Parent / Whānau</option>
-                  <option value="staff">Staff / Kaimahi</option>
-                  <option value="admin">Admin</option>
-                </select>
-              </div>
-            )
-          })}
-        </div>
+                      <select
+                        disabled={isSelf || isUpdating}
+                        value={member.role}
+                        onChange={(e) =>
+                          handleRoleChange(member, e.target.value as UserRole)
+                        }
+                        className={`rounded-xl border border-emerald-500/30 px-3 py-1.5 text-xs font-bold uppercase focus:border-moss-400 focus:outline-none ${
+                          isSelf
+                            ? 'cursor-not-allowed bg-forest-900/50 text-emerald-400/50'
+                            : 'cursor-pointer bg-forest-900 text-moss-200'
+                        }`}
+                      >
+                        <option value="staff">Staff / Kaimahi</option>
+                        <option value="admin">Admin</option>
+                      </select>
+                    </div>
+
+                    {/* Inline Venue Assignments for Staff */}
+                    {member.role === 'admin' ? (
+                      <p className="mt-2.5 text-xs font-medium text-moss-300/85">
+                        Full access to all {venues.length} organisation venues
+                      </p>
+                    ) : (
+                      <div className="mt-3 border-t border-emerald-500/15 pt-2.5">
+                        <span className="mb-1.5 inline-flex items-center gap-1 text-[11px] font-semibold tracking-wide text-emerald-200/70 uppercase">
+                          <MapPin className="h-3 w-3 text-moss-400" />
+                          Assigned Sites
+                        </span>
+                        <div className="flex flex-wrap gap-2">
+                          {venues.map((venue) => {
+                            const checked = assignedIds.includes(venue.id)
+                            return (
+                              <label
+                                key={venue.id}
+                                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+                                  checked
+                                    ? 'border-moss-400/50 bg-moss-500/15 text-moss-200'
+                                    : 'border-emerald-500/20 bg-forest-900/70 text-emerald-200/70 hover:border-emerald-400/40'
+                                }`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() =>
+                                    handleToggleStaffVenue(member.id, venue.id)
+                                  }
+                                  className="accent-moss-500"
+                                />
+                                {venue.name}
+                              </label>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )}
       </section>
 
-      {/* SECTION 2B: STAFF SITE ASSIGNMENTS */}
-      <section style={cardStyle}>
-        <h3 style={{ marginTop: 0 }}>Staff Site Assignments 📍</h3>
-        <p style={{ fontSize: '0.88rem', color: '#555', marginTop: 0 }}>
-          Choose which sites each kaimahi can view and run roll calls for.
-          Admins automatically have access to all venues.
-        </p>
+      {/* SECTION 2B: WHĀNAU / PARENTS (COLLAPSIBLE ACCORDION + SEARCH) */}
+      <section className="overflow-hidden rounded-2xl border border-emerald-500/25 bg-forest-800/90 shadow-lg">
+        <button
+          type="button"
+          onClick={() => setWhanauOpen((prev) => !prev)}
+          className="flex w-full cursor-pointer items-center justify-between gap-3 p-5 text-left transition hover:bg-forest-800"
+        >
+          <div className="flex items-center gap-2.5">
+            <Users className="h-5 w-5 text-moss-400" />
+            <div>
+              <h3 className="text-base font-bold text-moss-300">
+                Whānau / Parents ({parents.length})
+              </h3>
+              <p className="text-xs text-emerald-200/70">
+                Registered parents &amp; caregivers and their linked tamariki
+              </p>
+            </div>
+          </div>
+          <span className="inline-flex items-center gap-1 rounded-xl border border-emerald-500/25 bg-forest-950/75 px-2.5 py-1 text-xs font-semibold text-moss-200">
+            {whanauOpen ? (
+              <>
+                Hide <ChevronDown className="h-4 w-4 text-moss-400" />
+              </>
+            ) : (
+              <>
+                Show <ChevronRight className="h-4 w-4 text-moss-400" />
+              </>
+            )}
+          </span>
+        </button>
 
-        {staffMembers.length === 0 ? (
-          <p style={{ color: '#6b7280', fontSize: '0.9rem' }}>
-            No staff members yet. Promote a member to Staff above to assign
-            venues.
-          </p>
-        ) : (
-          <div
-            style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}
-          >
-            {staffMembers.map((staffMember) => {
-              const assignedIds = staffVenueMap[staffMember.id] || []
-              return (
-                <div key={staffMember.id} style={listItemStyle}>
-                  <div style={{ marginBottom: '0.5rem' }}>
-                    <strong>{staffMember.name}</strong>{' '}
-                    <span style={{ fontSize: '0.85rem', color: '#555' }}>
-                      ({staffMember.email})
-                    </span>
-                  </div>
-                  <div
-                    style={{ display: 'flex', flexWrap: 'wrap', gap: '0.9rem' }}
-                  >
-                    {venues.map((venue) => {
-                      const checked = assignedIds.includes(venue.id)
-                      return (
-                        <label
-                          key={venue.id}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '0.4rem',
-                            fontSize: '0.9rem',
-                            cursor: 'pointer',
-                          }}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() =>
-                              handleToggleStaffVenue(staffMember.id, venue.id)
-                            }
-                          />
-                          {venue.name}
-                        </label>
-                      )
-                    })}
-                  </div>
-                </div>
-              )
-            })}
+        {whanauOpen && (
+          <div className="border-t border-emerald-500/20 p-5 pt-4 text-left">
+            {parents.length > 5 && (
+              <div className="relative mb-3.5">
+                <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-emerald-300/60" />
+                <input
+                  type="text"
+                  value={whanauSearch}
+                  onChange={(e) => setWhanauSearch(e.target.value)}
+                  placeholder="Search whānau by parent name, email, or tamaiti..."
+                  className="w-full rounded-xl border border-emerald-500/30 bg-forest-950/85 py-2 pr-3.5 pl-9 text-xs text-moss-200 placeholder-emerald-400/45 focus:border-moss-400 focus:outline-none sm:text-sm"
+                />
+              </div>
+            )}
+
+            {filteredParents.length === 0 ? (
+              <p className="text-xs text-emerald-200/70 sm:text-sm">
+                {parents.length === 0
+                  ? 'No whānau accounts registered yet.'
+                  : 'No whānau matched your search.'}
+              </p>
+            ) : (
+              <div className="max-h-96 space-y-2.5 overflow-y-auto pr-1">
+                {filteredParents.map((parent) => {
+                  const linkedKids = children.filter(
+                    (c) => c.parentId === parent.id,
+                  )
+                  return (
+                    <div
+                      key={parent.id}
+                      className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-emerald-500/20 bg-forest-950/75 px-4 py-3"
+                    >
+                      <div>
+                        <strong className="text-sm font-bold text-moss-200">
+                          {parent.name}
+                        </strong>
+                        <p className="text-xs text-emerald-200/70">
+                          {parent.email}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5">
+                        {linkedKids.length === 0 ? (
+                          <span className="rounded-lg border border-emerald-500/20 bg-forest-900/70 px-2.5 py-0.5 text-xs text-emerald-200/60">
+                            No tamariki linked
+                          </span>
+                        ) : (
+                          linkedKids.map((kid) => (
+                            <span
+                              key={kid.id}
+                              className="inline-flex items-center gap-1 rounded-lg border border-moss-400/35 bg-moss-500/15 px-2.5 py-0.5 text-xs font-semibold text-moss-200"
+                            >
+                              <Baby className="h-3 w-3 text-moss-300" />
+                              {kid.name}
+                            </span>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
           </div>
         )}
       </section>
 
       {/* SECTION 3: ENROL A TAMAITI DIRECTLY */}
-      <section style={cardStyle}>
-        <h3 style={{ marginTop: 0 }}>Enrol New Tamaiti (Direct)</h3>
-        <form
-          onSubmit={handleEnrolChild}
-          style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}
-        >
+      <section className="rounded-2xl border border-emerald-500/25 bg-forest-800/90 p-5 text-left shadow-lg">
+        <h3 className="mb-3.5 inline-flex items-center gap-2 text-base font-bold text-moss-300">
+          <Baby className="h-4 w-4 text-moss-400" />
+          Enrol New Tamaiti (Direct)
+        </h3>
+        <form onSubmit={handleEnrolChild} className="space-y-3.5">
           <div>
-            <label style={labelStyle}>Child&apos;s Full Name *</label>
+            <label className="mb-1 block text-xs font-semibold text-emerald-200">
+              Child&apos;s Full Name *
+            </label>
             <input
               type="text"
               required
               placeholder="e.g. Maia Tūhoe"
               value={childName}
               onChange={(e) => setChildName(e.target.value)}
-              style={inputStyle}
+              className="w-full rounded-xl border border-emerald-500/30 bg-forest-950/85 px-3.5 py-2 text-sm text-moss-200 placeholder-emerald-400/40 focus:border-moss-400 focus:outline-none"
             />
           </div>
 
-          <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
-            <div style={{ flex: 1, minWidth: '200px' }}>
-              <label style={labelStyle}>Assigned Venue *</label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-emerald-200">
+                Assigned Venue *
+              </label>
               <select
                 required
                 value={selectedVenueId}
                 onChange={(e) => setSelectedVenueId(Number(e.target.value))}
-                style={inputStyle}
+                className="w-full rounded-xl border border-emerald-500/30 bg-forest-950/85 px-3.5 py-2 text-sm text-moss-200 focus:border-moss-400 focus:outline-none"
               >
                 <option value="">-- Select Venue --</option>
                 {venues.map((v) => (
@@ -676,12 +876,14 @@ export default function AdminManage() {
               </select>
             </div>
 
-            <div style={{ flex: 1, minWidth: '200px' }}>
-              <label style={labelStyle}>Linked Parent / Whānau</label>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-emerald-200">
+                Linked Parent / Whānau
+              </label>
               <select
                 value={selectedParentId}
                 onChange={(e) => setSelectedParentId(e.target.value)}
-                style={inputStyle}
+                className="w-full rounded-xl border border-emerald-500/30 bg-forest-950/85 px-3.5 py-2 text-sm text-moss-200 focus:border-moss-400 focus:outline-none"
               >
                 <option value="">-- Unlinked (Assign Later) --</option>
                 {parents.map((p) => (
@@ -693,78 +895,82 @@ export default function AdminManage() {
             </div>
           </div>
 
-          <div>
-            <label style={labelStyle}>Medical Notes</label>
-            <input
-              type="text"
-              placeholder="e.g. Asthma inhaler in bag, mild bee allergy"
-              value={medicalNotes}
-              onChange={(e) => setMedicalNotes(e.target.value)}
-              style={inputStyle}
-            />
-          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-emerald-200">
+                Medical Notes
+              </label>
+              <input
+                type="text"
+                placeholder="e.g. Asthma inhaler in bag"
+                value={medicalNotes}
+                onChange={(e) => setMedicalNotes(e.target.value)}
+                className="w-full rounded-xl border border-emerald-500/30 bg-forest-950/85 px-3.5 py-2 text-sm text-moss-200 placeholder-emerald-400/40 focus:border-moss-400 focus:outline-none"
+              />
+            </div>
 
-          <div>
-            <label style={labelStyle}>Dietary Requirements</label>
-            <input
-              type="text"
-              placeholder="e.g. Dairy-free, Halal, Nut allergy"
-              value={dietaryRequirements}
-              onChange={(e) => setDietaryRequirements(e.target.value)}
-              style={inputStyle}
-            />
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-emerald-200">
+                Dietary Requirements
+              </label>
+              <input
+                type="text"
+                placeholder="e.g. Dairy-free, Halal, Nut allergy"
+                value={dietaryRequirements}
+                onChange={(e) => setDietaryRequirements(e.target.value)}
+                className="w-full rounded-xl border border-emerald-500/30 bg-forest-950/85 px-3.5 py-2 text-sm text-moss-200 placeholder-emerald-400/40 focus:border-moss-400 focus:outline-none"
+              />
+            </div>
           </div>
 
           <button
             type="submit"
             disabled={submittingChild || venues.length === 0}
-            style={primaryButtonStyle}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-moss-500 px-4 py-2 text-xs font-bold text-forest-950 shadow-sm transition hover:bg-moss-400 disabled:opacity-60"
           >
-            {submittingChild ? 'Enrolling...' : '+ Enrol Tamaiti'}
+            <Plus className="h-3.5 w-3.5" />
+            {submittingChild ? 'Enrolling...' : 'Enrol Tamaiti'}
           </button>
         </form>
       </section>
 
       {/* SECTION 4: ACTIVE ENROLLED TAMARIKI */}
-      <section style={cardStyle}>
-        <h3 style={{ marginTop: 0 }}>
+      <section className="rounded-2xl border border-emerald-500/25 bg-forest-800/90 p-5 text-left shadow-lg">
+        <h3 className="mb-3.5 text-base font-bold text-moss-300">
           Active Enrolled Tamariki ({activeChildren.length})
         </h3>
 
         {activeChildren.length === 0 ? (
-          <p style={{ color: '#666' }}>No active tamariki enrolled yet.</p>
+          <p className="text-xs text-emerald-200/70 sm:text-sm">
+            No active tamariki enrolled yet.
+          </p>
         ) : (
-          <div
-            style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}
-          >
+          <div className="flex flex-col gap-3">
             {activeChildren.map((child) => {
               const venue = venues.find((v) => v.id === child.venueId)
               const parent = members.find((m) => m.id === child.parentId)
               const isEditing = editingChildId === child.id
 
               return (
-                <div key={child.id} style={listItemStyle}>
+                <div
+                  key={child.id}
+                  className="rounded-xl border border-emerald-500/20 bg-forest-950/75 p-4"
+                >
                   {isEditing ? (
-                    <div
-                      style={{
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '0.6rem',
-                      }}
-                    >
+                    <div className="space-y-3">
                       <input
                         type="text"
                         value={editName}
                         onChange={(e) => setEditName(e.target.value)}
-                        style={inputStyle}
+                        className="w-full rounded-xl border border-emerald-500/30 bg-forest-900 px-3.5 py-2 text-sm text-moss-200 focus:border-moss-400 focus:outline-none"
                       />
-                      <div style={{ display: 'flex', gap: '0.5rem' }}>
+                      <div className="grid gap-2.5 sm:grid-cols-2">
                         <select
                           value={editVenueId}
                           onChange={(e) =>
                             setEditVenueId(Number(e.target.value))
                           }
-                          style={inputStyle}
+                          className="rounded-xl border border-emerald-500/30 bg-forest-900 px-3.5 py-2 text-sm text-moss-200 focus:border-moss-400 focus:outline-none"
                         >
                           {venues.map((v) => (
                             <option key={v.id} value={v.id}>
@@ -775,7 +981,7 @@ export default function AdminManage() {
                         <select
                           value={editParentId}
                           onChange={(e) => setEditParentId(e.target.value)}
-                          style={inputStyle}
+                          className="rounded-xl border border-emerald-500/30 bg-forest-900 px-3.5 py-2 text-sm text-moss-200 focus:border-moss-400 focus:outline-none"
                         >
                           <option value="">-- Unlinked --</option>
                           {parents.map((p) => (
@@ -785,93 +991,81 @@ export default function AdminManage() {
                           ))}
                         </select>
                       </div>
-                      <input
-                        type="text"
-                        placeholder="Medical notes"
-                        value={editMedical}
-                        onChange={(e) => setEditMedical(e.target.value)}
-                        style={inputStyle}
-                      />
-                      <input
-                        type="text"
-                        placeholder="Dietary requirements"
-                        value={editDietary}
-                        onChange={(e) => setEditDietary(e.target.value)}
-                        style={inputStyle}
-                      />
-                      <div style={{ display: 'flex', gap: '0.5rem' }}>
+                      <div className="grid gap-2.5 sm:grid-cols-2">
+                        <input
+                          type="text"
+                          placeholder="Medical notes"
+                          value={editMedical}
+                          onChange={(e) => setEditMedical(e.target.value)}
+                          className="rounded-xl border border-emerald-500/30 bg-forest-900 px-3.5 py-2 text-sm text-moss-200 placeholder-emerald-400/40 focus:border-moss-400 focus:outline-none"
+                        />
+                        <input
+                          type="text"
+                          placeholder="Dietary requirements"
+                          value={editDietary}
+                          onChange={(e) => setEditDietary(e.target.value)}
+                          className="rounded-xl border border-emerald-500/30 bg-forest-900 px-3.5 py-2 text-sm text-moss-200 placeholder-emerald-400/40 focus:border-moss-400 focus:outline-none"
+                        />
+                      </div>
+                      <div className="flex gap-2">
                         <button
                           type="button"
                           onClick={() => handleSaveChildEdit(child.id)}
-                          style={primaryButtonStyle}
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-moss-500 px-3.5 py-1.5 text-xs font-bold text-forest-950 transition hover:bg-moss-400"
                         >
+                          <Save className="h-3.5 w-3.5" />
                           Save Changes
                         </button>
                         <button
                           type="button"
                           onClick={() => setEditingChildId(null)}
-                          style={secondaryButtonStyle}
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-emerald-500/25 bg-forest-900 px-3.5 py-1.5 text-xs font-bold text-emerald-200 transition hover:bg-forest-800"
                         >
+                          <X className="h-3.5 w-3.5" />
                           Cancel
                         </button>
                       </div>
                     </div>
                   ) : (
-                    <div
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'flex-start',
-                        gap: '1rem',
-                      }}
-                    >
-                      <div>
-                        <strong style={{ fontSize: '1.05rem' }}>
+                    <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
+                      <div className="space-y-1">
+                        <strong className="text-base font-bold text-moss-200">
                           {child.name}
                         </strong>
-                        <p
-                          style={{
-                            margin: '0.25rem 0',
-                            fontSize: '0.88rem',
-                            color: '#444',
-                          }}
-                        >
-                          <strong>Venue:</strong>{' '}
-                          {venue ? venue.name : 'Unassigned'} |{' '}
-                          <strong>Whānau:</strong>{' '}
+                        <p className="text-xs text-emerald-200/75 sm:text-sm">
+                          <span className="font-semibold text-moss-300">
+                            Venue:
+                          </span>{' '}
+                          {venue ? venue.name : 'Unassigned'} •{' '}
+                          <span className="font-semibold text-moss-300">
+                            Whānau:
+                          </span>{' '}
                           {parent
                             ? `${parent.name} (${parent.email})`
-                            : '⚠️ Not linked yet'}
+                            : 'Not linked yet'}
                         </p>
-                        {child.medicalNotes && (
-                          <p
-                            style={{
-                              margin: '0.2rem 0',
-                              fontSize: '0.85rem',
-                              color: '#b91c1c',
-                            }}
-                          >
-                            🩺 Medical: {child.medicalNotes}
-                          </p>
-                        )}
-                        {child.dietaryRequirements && (
-                          <p
-                            style={{
-                              margin: '0.2rem 0',
-                              fontSize: '0.85rem',
-                              color: '#92400e',
-                            }}
-                          >
-                            🥗 Dietary: {child.dietaryRequirements}
-                          </p>
-                        )}
+                        <div className="flex flex-wrap gap-2 pt-1">
+                          {child.medicalNotes && (
+                            <span className="inline-flex items-center gap-1 rounded-lg border border-rose-400/35 bg-rose-950/60 px-2.5 py-0.5 text-xs font-semibold text-rose-200">
+                              <HeartPulse className="h-3.5 w-3.5 text-rose-300" />
+                              Medical: {child.medicalNotes}
+                            </span>
+                          )}
+                          {child.dietaryRequirements && (
+                            <span className="inline-flex items-center gap-1 rounded-lg border border-amber-400/35 bg-amber-950/60 px-2.5 py-0.5 text-xs font-semibold text-amber-200">
+                              <Utensils className="h-3.5 w-3.5 text-amber-300" />
+                              Dietary: {child.dietaryRequirements}
+                            </span>
+                          )}
+                        </div>
                       </div>
 
                       <button
                         type="button"
                         onClick={() => startEditingChild(child)}
-                        style={secondaryButtonStyle}
+                        className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 self-start rounded-xl border border-emerald-500/25 bg-forest-900 px-3 py-1.5 text-xs font-bold text-moss-200 transition hover:border-moss-400/50 hover:text-moss-300"
                       >
+                        <Pencil className="h-3.5 w-3.5" />
                         Edit
                       </button>
                     </div>
@@ -884,114 +1078,61 @@ export default function AdminManage() {
       </section>
 
       {/* SECTION 5: MANAGE VENUES */}
-      <section style={cardStyle}>
-        <h3 style={{ marginTop: 0 }}>Venues ({venues.length})</h3>
-        <ul style={{ paddingLeft: '1.2rem', marginBottom: '1.25rem' }}>
+      <section className="rounded-2xl border border-emerald-500/25 bg-forest-800/90 p-5 text-left shadow-lg">
+        <h3 className="mb-3.5 inline-flex items-center gap-2 text-base font-bold text-moss-300">
+          <Building2 className="h-4 w-4 text-moss-400" />
+          Venues ({venues.length})
+        </h3>
+        <div className="mb-4 grid gap-2">
           {venues.map((v) => (
-            <li key={v.id} style={{ marginBottom: '0.35rem' }}>
-              <strong>{v.name}</strong>
-              {v.address ? ` — ${v.address}` : ''}
-            </li>
+            <div
+              key={v.id}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/20 bg-forest-950/75 px-3.5 py-2.5 text-sm"
+            >
+              <div>
+                <strong className="font-bold text-moss-200">{v.name}</strong>
+                {v.address && (
+                  <span className="text-emerald-200/70"> — {v.address}</span>
+                )}
+              </div>
+              <Link
+                to={`/venues/${v.id}`}
+                className="text-xs font-bold text-moss-300 hover:text-moss-200"
+              >
+                Open Roll →
+              </Link>
+            </div>
           ))}
-        </ul>
+        </div>
 
-        <form
-          onSubmit={handleAddVenue}
-          style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}
-        >
-          <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+        <form onSubmit={handleAddVenue} className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             <input
               type="text"
               required
               placeholder="New venue name (e.g. Porirua East Hub)"
               value={venueName}
               onChange={(e) => setVenueName(e.target.value)}
-              style={{ ...inputStyle, flex: 1, minWidth: '200px' }}
+              className="rounded-xl border border-emerald-500/30 bg-forest-950/85 px-3.5 py-2 text-sm text-moss-200 placeholder-emerald-400/40 focus:border-moss-400 focus:outline-none"
             />
             <input
               type="text"
               placeholder="Street address (optional)"
               value={venueAddress}
               onChange={(e) => setVenueAddress(e.target.value)}
-              style={{ ...inputStyle, flex: 1, minWidth: '200px' }}
+              className="rounded-xl border border-emerald-500/30 bg-forest-950/85 px-3.5 py-2 text-sm text-moss-200 placeholder-emerald-400/40 focus:border-moss-400 focus:outline-none"
             />
           </div>
           <button
             type="submit"
             disabled={submittingVenue}
-            style={primaryButtonStyle}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-moss-500 px-4 py-2 text-xs font-bold text-forest-950 shadow-sm transition hover:bg-moss-400 disabled:opacity-60"
           >
-            {submittingVenue ? 'Adding...' : '+ Add Venue'}
+            <Plus className="h-3.5 w-3.5" />
+            {submittingVenue ? 'Adding...' : 'Add Venue'}
           </button>
         </form>
       </section>
     </div>
   )
-}
-
-const cardStyle: React.CSSProperties = {
-  border: '1px solid #ddd',
-  borderRadius: '8px',
-  padding: '1.25rem',
-  background: '#fff',
-}
-
-const listItemStyle: React.CSSProperties = {
-  border: '1px solid #e5e7eb',
-  borderRadius: '6px',
-  padding: '0.85rem',
-  background: '#f9fafb',
-}
-
-const labelStyle: React.CSSProperties = {
-  display: 'block',
-  fontSize: '0.85rem',
-  fontWeight: 'bold',
-  marginBottom: '0.25rem',
-}
-
-const inputStyle: React.CSSProperties = {
-  width: '100%',
-  padding: '0.5rem',
-  borderRadius: '4px',
-  border: '1px solid #ccc',
-  fontSize: '0.95rem',
-  boxSizing: 'border-box',
-}
-
-const primaryButtonStyle: React.CSSProperties = {
-  padding: '0.55rem 1rem',
-  background: '#2c5e43',
-  color: 'white',
-  border: 'none',
-  borderRadius: '4px',
-  fontWeight: 'bold',
-  cursor: 'pointer',
-  alignSelf: 'flex-start',
-}
-
-const secondaryButtonStyle: React.CSSProperties = {
-  padding: '0.4rem 0.75rem',
-  background: '#e5e7eb',
-  color: '#111',
-  border: 'none',
-  borderRadius: '4px',
-  fontWeight: 'bold',
-  cursor: 'pointer',
-}
-
-const errorBoxStyle: React.CSSProperties = {
-  padding: '0.75rem 1rem',
-  background: '#fee2e2',
-  color: '#991b1b',
-  borderRadius: '6px',
-  fontWeight: 'bold',
-}
-
-const successBoxStyle: React.CSSProperties = {
-  padding: '0.75rem 1rem',
-  background: '#dcfce7',
-  color: '#166534',
-  borderRadius: '6px',
-  fontWeight: 'bold',
 }

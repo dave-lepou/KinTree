@@ -1,48 +1,90 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
+import {
+  ArrowLeft,
+  Calendar,
+  ChevronLeft,
+  ChevronRight,
+  HeartPulse,
+  Utensils,
+  CheckCircle2,
+  XCircle,
+  LogOut,
+  ShieldAlert,
+} from 'lucide-react'
 import { useUserProfile } from '../hooks/useUserProfile'
 import { supabase } from '../utils/supabaseClient'
 import type {
   AttendanceRecord,
   AttendanceStatus,
   Child,
+  ChildStatus,
   Venue,
 } from '../models/database'
 
-export default function VenueRoster() {
-  const { venueId } = useParams()
-  const { profile } = useUserProfile()
+interface ChildRow {
+  id: number
+  parent_id: string
+  venue_id: number | null
+  name: string
+  image_url: string | null
+  medical_notes: string | null
+  dietary_requirements: string | null
+  status: ChildStatus | null
+}
 
-  const today = new Date().toLocaleDateString('en-CA') // YYYY-MM-DD
-  const [selectedDate, setSelectedDate] = useState<string>(today)
+interface AttendanceRow {
+  id: number
+  child_id: number
+  date: string
+  status: AttendanceStatus
+  checked_in_by: string | null
+}
+
+function mapAttendanceRow(row: AttendanceRow): AttendanceRecord {
+  return {
+    id: row.id,
+    childId: row.child_id,
+    date: row.date,
+    status: row.status,
+    checkedInBy: row.checked_in_by,
+  }
+}
+
+export default function VenueRoster() {
+  const { venueId } = useParams<{ venueId: string }>()
+  const { profile } = useUserProfile()
+  const isStaffOrAdmin = profile.role === 'admin' || profile.role === 'staff'
+
+  const numericVenueId = Number(venueId)
 
   const [venue, setVenue] = useState<Venue | null>(null)
   const [children, setChildren] = useState<Child[]>([])
   const [attendanceMap, setAttendanceMap] = useState<
     Record<number, AttendanceRecord>
   >({})
-  const [loading, setLoading] = useState<boolean>(true)
+  const [selectedDate, setSelectedDate] = useState<string>(
+    () => new Date().toISOString().split('T')[0],
+  )
+  const [loading, setLoading] = useState(isStaffOrAdmin)
   const [savingChildId, setSavingChildId] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  const displayDate = selectedDate.split('-').reverse().join('-')
-  const isToday = selectedDate === today
-
   const shiftDate = (days: number) => {
-    const [year, month, day] = selectedDate.split('-').map(Number)
-    const dateObj = new Date(year, month - 1, day + days)
-    setSelectedDate(dateObj.toLocaleDateString('en-CA'))
+    const base = new Date(`${selectedDate}T12:00:00`)
+    base.setDate(base.getDate() + days)
+    setLoading(true)
+    setSelectedDate(base.toISOString().split('T')[0])
   }
 
-  // 1. Load Venue & Active Children when venueId changes
   useEffect(() => {
-    async function loadVenueAndChildren() {
-      if (!venueId || profile.role === 'parent') return
-      setLoading(true)
-      setError(null)
+    if (!isStaffOrAdmin || Number.isNaN(numericVenueId)) {
+      return
+    }
 
-      const numericVenueId = Number(venueId)
+    let cancelled = false
 
+    async function fetchRoster() {
       const [venueRes, childrenRes] = await Promise.all([
         supabase
           .from('venues')
@@ -51,16 +93,16 @@ export default function VenueRoster() {
           .single(),
         supabase
           .from('children')
-          .select(
-            'id, parent_id, venue_id, name, image_url, medical_notes, dietary_requirements, status',
-          )
+          .select('*')
           .eq('venue_id', numericVenueId)
-          .eq('status', 'active')
+          .neq('status', 'pending')
           .order('name'),
       ])
 
+      if (cancelled) return
+
       if (venueRes.error) {
-        setError(venueRes.error.message)
+        setError(`Could not load venue: ${venueRes.error.message}`)
         setLoading(false)
         return
       }
@@ -74,116 +116,102 @@ export default function VenueRoster() {
         })
       }
 
+      let mappedChildren: Child[] = []
       if (childrenRes.error) {
-        setError(childrenRes.error.message)
-        setLoading(false)
-        return
+        setError(`Could not load roster: ${childrenRes.error.message}`)
+      } else if (childrenRes.data) {
+        const rows = childrenRes.data as ChildRow[]
+        mappedChildren = rows.map((c) => ({
+          id: c.id,
+          parentId: c.parent_id,
+          venueId: c.venue_id ?? numericVenueId,
+          name: c.name,
+          imageUrl: c.image_url,
+          medicalNotes: c.medical_notes,
+          dietaryRequirements: c.dietary_requirements,
+          status: c.status ?? 'active',
+        }))
+        setChildren(mappedChildren)
       }
 
-      const mappedChildren: Child[] = (childrenRes.data || []).map((c) => ({
-        id: c.id,
-        parentId: c.parent_id,
-        venueId: c.venue_id,
-        name: c.name,
-        imageUrl: c.image_url,
-        medicalNotes: c.medical_notes,
-        dietaryRequirements: c.dietary_requirements,
-        status: c.status,
-      }))
-      setChildren(mappedChildren)
+      const childIds = mappedChildren.map((c) => c.id)
+      if (childIds.length > 0) {
+        const attRes = await supabase
+          .from('attendance')
+          .select('id, child_id, date, status, checked_in_by')
+          .in('child_id', childIds)
+          .eq('date', selectedDate)
+
+        if (cancelled) return
+
+        if (!attRes.error && attRes.data) {
+          const nextMap: Record<number, AttendanceRecord> = {}
+          const attRows = attRes.data as AttendanceRow[]
+          for (const row of attRows) {
+            nextMap[row.child_id] = mapAttendanceRow(row)
+          }
+          setAttendanceMap(nextMap)
+        }
+      } else {
+        setAttendanceMap({})
+      }
+
+      setError(null)
       setLoading(false)
     }
 
-    loadVenueAndChildren()
-  }, [venueId, profile.role])
+    void fetchRoster()
 
-  // 2. Load Attendance Records whenever children or selectedDate changes
-  useEffect(() => {
-    async function loadAttendanceForDate() {
-      if (children.length === 0) {
-        setAttendanceMap({})
-        return
-      }
-
-      const childIds = children.map((c) => c.id)
-      const { data: attData, error: attError } = await supabase
-        .from('attendance')
-        .select('id, child_id, date, status, checked_in_by')
-        .in('child_id', childIds)
-        .eq('date', selectedDate)
-
-      if (attError) {
-        setError(attError.message)
-      } else {
-        const map: Record<number, AttendanceRecord> = {}
-        ;(attData || []).forEach((a) => {
-          map[a.child_id] = {
-            id: a.id,
-            childId: a.child_id,
-            date: a.date,
-            status: a.status as AttendanceStatus,
-            checkedInBy: a.checked_in_by,
-          }
-        })
-        setAttendanceMap(map)
-      }
+    return () => {
+      cancelled = true
     }
+  }, [isStaffOrAdmin, numericVenueId, selectedDate])
 
-    loadAttendanceForDate()
-  }, [children, selectedDate])
-
-  const handleStatusChange = async (
+  async function handleSetAttendance(
     childId: number,
-    newStatus: AttendanceStatus,
-  ) => {
+    status: AttendanceStatus,
+  ) {
     setSavingChildId(childId)
-    const existingRecord = attendanceMap[childId]
+    setError(null)
 
-    if (existingRecord) {
-      const { data, error } = await supabase
+    const existing = attendanceMap[childId]
+
+    if (existing?.id) {
+      const { data, error: updErr } = await supabase
         .from('attendance')
-        .update({
-          status: newStatus,
-          checked_in_by: profile.id,
-        })
-        .eq('id', existingRecord.id)
-        .select()
+        .update({ status, checked_in_by: profile.id })
+        .eq('id', existing.id)
+        .select('id, child_id, date, status, checked_in_by')
         .single()
 
-      if (!error && data) {
+      if (updErr) {
+        setError(`Failed to update attendance: ${updErr.message}`)
+      } else if (data) {
+        const mapped = mapAttendanceRow(data as AttendanceRow)
         setAttendanceMap((prev) => ({
           ...prev,
-          [childId]: {
-            id: data.id,
-            childId: data.child_id,
-            date: data.date,
-            status: data.status as AttendanceStatus,
-            checkedInBy: data.checked_in_by,
-          },
+          [childId]: mapped,
         }))
       }
     } else {
-      const { data, error } = await supabase
+      const { data, error: insErr } = await supabase
         .from('attendance')
         .insert({
           child_id: childId,
           date: selectedDate,
-          status: newStatus,
+          status,
           checked_in_by: profile.id,
         })
-        .select()
+        .select('id, child_id, date, status, checked_in_by')
         .single()
 
-      if (!error && data) {
+      if (insErr) {
+        setError(`Failed to mark attendance: ${insErr.message}`)
+      } else if (data) {
+        const mapped = mapAttendanceRow(data as AttendanceRow)
         setAttendanceMap((prev) => ({
           ...prev,
-          [childId]: {
-            id: data.id,
-            childId: data.child_id,
-            date: data.date,
-            status: data.status as AttendanceStatus,
-            checkedInBy: data.checked_in_by,
-          },
+          [childId]: mapped,
         }))
       }
     }
@@ -191,237 +219,178 @@ export default function VenueRoster() {
     setSavingChildId(null)
   }
 
-  if (profile.role === 'parent') {
+  if (!isStaffOrAdmin) {
     return (
-      <div>
-        <p style={{ marginBottom: '1rem' }}>
-          You do not have permission to view the full venue roll call.
+      <div className="mx-auto max-w-lg rounded-2xl border border-rose-400/35 bg-rose-950/60 p-6 text-center text-rose-200 shadow-lg">
+        <ShieldAlert className="mx-auto mb-2 h-7 w-7 text-rose-300" />
+        <h2 className="text-lg font-bold text-rose-200">Access Restricted</h2>
+        <p className="mt-1 text-sm text-rose-200/80">
+          Venue roll calls are only available to kaimahi (staff) and admins.
         </p>
-        <Link to="/" style={{ color: '#2c5e43', fontWeight: 'bold' }}>
-          ← Back to Whānau Dashboard
+        <Link
+          to="/"
+          className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-moss-500 px-4 py-2 text-xs font-bold text-forest-950 transition hover:bg-moss-400"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Back to Dashboard
         </Link>
       </div>
     )
   }
 
-  if (loading) return <p>Loading venue roster...</p>
-  if (error) return <p style={{ color: '#dc2626' }}>Error: {error}</p>
-  if (!venue) return <p>Venue not found.</p>
-
-  const canMarkAttendance = profile.role === 'admin' || profile.role === 'staff'
-
-  const presentCount = children.filter(
-    (c) => attendanceMap[c.id]?.status === 'present',
-  ).length
-  const absentCount = children.filter(
-    (c) => attendanceMap[c.id]?.status === 'absent',
-  ).length
-  const pickedUpCount = children.filter(
-    (c) => attendanceMap[c.id]?.status === 'picked-up',
-  ).length
-  const unmarkedCount =
-    children.length - (presentCount + absentCount + pickedUpCount)
-
   return (
-    <div>
-      <div style={{ marginBottom: '1.25rem' }}>
-        <Link
-          to="/"
-          style={{
-            color: '#2c5e43',
-            textDecoration: 'none',
-            fontWeight: 'bold',
-          }}
-        >
-          ← Back to Dashboard
-        </Link>
-      </div>
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5">
+      {/* Top Bar & Date Controls */}
+      <div className="rounded-2xl border border-emerald-500/25 bg-forest-800/90 p-5 shadow-lg">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/25 bg-forest-950/70 px-3 py-1.5 text-xs font-semibold text-emerald-200 transition hover:border-moss-400/50 hover:text-moss-300"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Venues
+          </Link>
 
-      <section style={headerCardStyle}>
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'flex-start',
-            flexWrap: 'wrap',
-            gap: '1rem',
-          }}
-        >
-          <div>
-            <h2>{venue.name} — Roll Call</h2>
-            <p
-              style={{
-                color: '#4b5563',
-                fontSize: '0.9rem',
-                marginTop: '0.25rem',
-              }}
-            >
-              {venue.address || 'No address listed'} &nbsp;|&nbsp;{' '}
-              <strong>Viewing Date:</strong> {displayDate}{' '}
-              {isToday && (
-                <span
-                  style={{
-                    marginLeft: '0.35rem',
-                    padding: '0.1rem 0.45rem',
-                    background: '#2c5e43',
-                    color: 'white',
-                    borderRadius: '999px',
-                    fontSize: '0.75rem',
-                  }}
-                >
-                  Today
-                </span>
-              )}
+          <span className="text-xs font-bold tracking-wider text-moss-400 uppercase">
+            Daily Roll Call
+          </span>
+        </div>
+
+        <div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
+          <div className="text-center sm:text-left">
+            <h2 className="text-xl font-bold text-moss-300 sm:text-2xl">
+              {venue?.name || `Venue #${numericVenueId}`}
+            </h2>
+            <p className="mt-0.5 text-xs text-emerald-200/70 sm:text-sm">
+              {venue?.address || 'Active roll & safety alerts'}
             </p>
           </div>
 
-          {/* Date Controls */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.4rem',
-              flexWrap: 'wrap',
-            }}
-          >
+          {/* Date Selector */}
+          <div className="flex items-center gap-1.5 rounded-xl border border-emerald-500/25 bg-forest-950/85 p-1.5">
             <button
               type="button"
               onClick={() => shiftDate(-1)}
-              style={dateNavButtonStyle}
-              title="Previous day"
+              aria-label="Previous day"
+              className="inline-flex cursor-pointer items-center justify-center rounded-lg p-1.5 text-emerald-200 transition hover:bg-forest-800 hover:text-moss-300"
             >
-              ← Prev
+              <ChevronLeft className="h-4 w-4" />
             </button>
-            <input
-              type="date"
-              value={selectedDate}
-              max={today}
-              onChange={(e) => {
-                if (e.target.value) setSelectedDate(e.target.value)
-              }}
-              style={{
-                padding: '0.4rem 0.6rem',
-                borderRadius: '6px',
-                border: '1px solid #9ca3af',
-                fontSize: '0.88rem',
-              }}
-            />
+            <div className="flex items-center gap-1.5 px-1.5">
+              <Calendar className="h-3.5 w-3.5 text-moss-400" />
+              <input
+                type="date"
+                value={selectedDate}
+                onChange={(e) => {
+                  setLoading(true)
+                  setSelectedDate(e.target.value)
+                }}
+                className="bg-transparent text-xs font-semibold text-moss-200 focus:outline-none sm:text-sm"
+              />
+            </div>
             <button
               type="button"
               onClick={() => shiftDate(1)}
-              disabled={isToday}
-              style={{
-                ...dateNavButtonStyle,
-                opacity: isToday ? 0.5 : 1,
-                cursor: isToday ? 'not-allowed' : 'pointer',
-              }}
-              title="Next day"
+              aria-label="Next day"
+              className="inline-flex cursor-pointer items-center justify-center rounded-lg p-1.5 text-emerald-200 transition hover:bg-forest-800 hover:text-moss-300"
             >
-              Next →
+              <ChevronRight className="h-4 w-4" />
             </button>
-            {!isToday && (
-              <button
-                type="button"
-                onClick={() => setSelectedDate(today)}
-                style={{
-                  ...dateNavButtonStyle,
-                  background: '#2c5e43',
-                  color: 'white',
-                  border: 'none',
-                }}
-              >
-                Today
-              </button>
-            )}
           </div>
         </div>
+      </div>
 
-        {/* Summary Strip */}
-        <div
-          style={{
-            display: 'flex',
-            gap: '0.75rem',
-            flexWrap: 'wrap',
-            marginTop: '1rem',
-            paddingTop: '0.85rem',
-            borderTop: '1px solid #a7f3d0',
-            fontSize: '0.85rem',
-          }}
-        >
-          <span style={summaryPillStyle('#dcfce7', '#166534')}>
-            ✅ Present: <strong>{presentCount}</strong>
-          </span>
-          <span style={summaryPillStyle('#dbeafe', '#1e40af')}>
-            🚗 Picked Up: <strong>{pickedUpCount}</strong>
-          </span>
-          <span style={summaryPillStyle('#fee2e2', '#991b1b')}>
-            ❌ Absent: <strong>{absentCount}</strong>
-          </span>
-          <span style={summaryPillStyle('#f3f4f6', '#374151')}>
-            ⏳ Unmarked: <strong>{unmarkedCount}</strong>
-          </span>
+      {error && (
+        <div className="rounded-2xl border border-rose-400/35 bg-rose-950/65 p-4 text-center text-sm font-semibold text-rose-200">
+          {error}
         </div>
-      </section>
+      )}
 
-      {children.length === 0 ? (
-        <p>No active tamariki enrolled at this venue yet.</p>
+      {/* Roster List */}
+      {loading ? (
+        <div className="rounded-2xl border border-emerald-500/20 bg-forest-800/75 p-6 text-center text-sm text-emerald-200/80">
+          Loading daily roster...
+        </div>
+      ) : children.length === 0 ? (
+        <div className="rounded-2xl border border-emerald-500/20 bg-forest-800/80 p-6 text-center text-sm text-emerald-200/80">
+          No active tamariki assigned to this venue yet.
+        </div>
       ) : (
-        <div style={{ display: 'grid', gap: '1rem' }}>
+        <div className="grid gap-3.5">
           {children.map((child) => {
             const currentStatus = attendanceMap[child.id]?.status
             const isSaving = savingChildId === child.id
 
             return (
-              <div key={child.id} style={childCardStyle}>
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'flex-start',
-                    gap: '1rem',
-                    flexWrap: 'wrap',
-                  }}
-                >
-                  <div>
-                    <h3 style={{ marginBottom: '0.35rem' }}>{child.name}</h3>
+              <div
+                key={child.id}
+                className="rounded-2xl border border-emerald-500/25 bg-forest-800/85 p-4 shadow-md sm:p-5"
+              >
+                <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                  <div className="space-y-1.5 text-center sm:text-left">
+                    <h3 className="text-lg font-bold text-moss-200">
+                      {child.name}
+                    </h3>
+
                     {child.medicalNotes && (
-                      <p style={alertTextStyle}>
-                        <strong>Medical:</strong> {child.medicalNotes}
+                      <p className="inline-flex items-center gap-1.5 rounded-lg border border-rose-400/35 bg-rose-950/60 px-2.5 py-1 text-xs font-semibold text-rose-200">
+                        <HeartPulse className="h-3.5 w-3.5 shrink-0 text-rose-300" />
+                        Medical: {child.medicalNotes}
                       </p>
                     )}
-                    {child.dietaryRequirements &&
-                      child.dietaryRequirements !== 'None' && (
-                        <p style={dietaryTextStyle}>
-                          <strong>Dietary:</strong> {child.dietaryRequirements}
-                        </p>
-                      )}
+
+                    {child.dietaryRequirements && (
+                      <p className="ml-0 inline-flex items-center gap-1.5 rounded-lg border border-amber-400/35 bg-amber-950/60 px-2.5 py-1 text-xs font-semibold text-amber-200 sm:ml-2">
+                        <Utensils className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+                        Dietary: {child.dietaryRequirements}
+                      </p>
+                    )}
                   </div>
 
-                  {canMarkAttendance && (
-                    <div style={{ display: 'flex', gap: '0.4rem' }}>
-                      {(
-                        ['present', 'absent', 'picked-up'] as AttendanceStatus[]
-                      ).map((statusOption) => {
-                        const isActive = currentStatus === statusOption
-                        return (
-                          <button
-                            key={statusOption}
-                            disabled={isSaving}
-                            onClick={() =>
-                              handleStatusChange(child.id, statusOption)
-                            }
-                            style={getStatusButtonStyle(statusOption, isActive)}
-                          >
-                            {statusOption === 'present'
-                              ? 'Present'
-                              : statusOption === 'absent'
-                                ? 'Absent'
-                                : 'Picked Up'}
-                          </button>
-                        )
-                      })}
-                    </div>
-                  )}
+                  {/* Attendance Action Buttons */}
+                  <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-end">
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={() => handleSetAttendance(child.id, 'present')}
+                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
+                        currentStatus === 'present'
+                          ? 'bg-moss-500 text-forest-950 shadow-sm'
+                          : 'border border-emerald-500/25 bg-forest-950/80 text-emerald-200 hover:border-moss-400/50 hover:text-moss-300'
+                      }`}
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Present
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={() => handleSetAttendance(child.id, 'absent')}
+                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
+                        currentStatus === 'absent'
+                          ? 'bg-rose-500 text-white shadow-sm'
+                          : 'border border-emerald-500/25 bg-forest-950/80 text-emerald-200 hover:border-rose-400/50 hover:text-rose-200'
+                      }`}
+                    >
+                      <XCircle className="h-3.5 w-3.5" />
+                      Absent
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={() => handleSetAttendance(child.id, 'picked-up')}
+                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
+                        currentStatus === 'picked-up'
+                          ? 'bg-sky-500 text-forest-950 shadow-sm'
+                          : 'border border-emerald-500/25 bg-forest-950/80 text-emerald-200 hover:border-sky-400/50 hover:text-sky-200'
+                      }`}
+                    >
+                      <LogOut className="h-3.5 w-3.5" />
+                      Picked Up
+                    </button>
+                  </div>
                 </div>
               </div>
             )
@@ -430,80 +399,4 @@ export default function VenueRoster() {
       )}
     </div>
   )
-}
-
-const headerCardStyle: React.CSSProperties = {
-  padding: '1.25rem',
-  background: '#ecfdf5',
-  border: '1px solid #a7f3d0',
-  borderRadius: '8px',
-  marginBottom: '1.5rem',
-}
-
-const childCardStyle: React.CSSProperties = {
-  padding: '1rem 1.25rem',
-  background: '#ffffff',
-  border: '1px solid #e5e7eb',
-  borderRadius: '8px',
-  boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
-}
-
-const dateNavButtonStyle: React.CSSProperties = {
-  padding: '0.4rem 0.65rem',
-  background: '#ffffff',
-  color: '#1f2937',
-  border: '1px solid #9ca3af',
-  borderRadius: '6px',
-  fontSize: '0.85rem',
-  fontWeight: 'bold',
-  cursor: 'pointer',
-}
-
-function summaryPillStyle(bg: string, color: string): React.CSSProperties {
-  return {
-    padding: '0.25rem 0.65rem',
-    background: bg,
-    color,
-    borderRadius: '999px',
-  }
-}
-
-const alertTextStyle: React.CSSProperties = {
-  fontSize: '0.85rem',
-  color: '#b91c1c',
-  background: '#fef2f2',
-  padding: '0.2rem 0.5rem',
-  borderRadius: '4px',
-  marginTop: '0.25rem',
-}
-
-const dietaryTextStyle: React.CSSProperties = {
-  fontSize: '0.85rem',
-  color: '#92400e',
-  background: '#fffbeb',
-  padding: '0.2rem 0.5rem',
-  borderRadius: '4px',
-  marginTop: '0.25rem',
-}
-
-function getStatusButtonStyle(
-  status: AttendanceStatus,
-  isActive: boolean,
-): React.CSSProperties {
-  const activeColors: Record<AttendanceStatus, string> = {
-    present: '#16a34a',
-    absent: '#dc2626',
-    'picked-up': '#2563eb',
-  }
-
-  return {
-    padding: '0.45rem 0.75rem',
-    borderRadius: '6px',
-    border: isActive ? 'none' : '1px solid #d1d5db',
-    background: isActive ? activeColors[status] : '#f9fafb',
-    color: isActive ? '#ffffff' : '#374151',
-    fontWeight: 'bold',
-    fontSize: '0.8rem',
-    cursor: 'pointer',
-  }
 }

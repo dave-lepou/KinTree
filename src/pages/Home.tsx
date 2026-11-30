@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
+import { MapPin, ArrowRight, Building2 } from 'lucide-react'
 import { useUserProfile } from '../hooks/useUserProfile'
 import { supabase } from '../utils/supabaseClient'
 import type { Venue } from '../models/database'
@@ -78,72 +79,69 @@ export default function Home() {
   }, [isStaffOrAdmin, profile.id, profile.organizationId, profile.role])
 
   return (
-    <div>
-      {/* Welcome Banner */}
-      <section style={bannerStyle}>
-        <h2>Kia ora, {profile.name}! 🎉</h2>
-        <p style={{ marginTop: '0.4rem', color: '#1f2937' }}>
-          <strong>Organization:</strong>{' '}
-          {profile.organizations?.name ?? 'Unassigned'} &nbsp;|&nbsp;
-          <strong>Role:</strong> {profile.role}
-        </p>
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+      {/* Centred Welcome Banner */}
+      <section className="rounded-2xl border border-emerald-400/30 bg-forest-800/90 p-6 text-center shadow-lg">
+        <h2 className="text-2xl font-bold tracking-tight text-moss-300">
+          Kia ora, {profile.name}
+        </h2>
+        <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2 text-xs font-semibold text-emerald-200/85 sm:text-sm">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-forest-950/75 px-3 py-1">
+            <Building2 className="h-3.5 w-3.5 text-moss-400" />
+            {profile.organizations?.name ?? 'Unassigned'}
+          </span>
+          <span className="inline-flex items-center rounded-full border border-emerald-400/30 bg-forest-950/75 px-3 py-1 text-moss-300 uppercase">
+            {profile.role}
+          </span>
+        </div>
       </section>
 
       {/* Role-Specific Dashboard Content */}
       {isStaffOrAdmin ? (
-        <section>
-          <h3 style={{ marginBottom: '0.75rem' }}>
+        <section className="flex flex-col gap-4">
+          <h3 className="text-center text-lg font-bold tracking-tight text-moss-300 sm:text-left">
             {profile.role === 'admin'
               ? 'Admin Overview — Your Venues'
               : 'Staff Shift Overview — Assigned Venues'}
           </h3>
 
           {loading ? (
-            <p>Loading venues...</p>
+            <div className="rounded-2xl border border-emerald-500/20 bg-forest-800/75 p-6 text-center text-sm text-emerald-200/80">
+              Loading venues...
+            </div>
           ) : error ? (
-            <p style={{ color: '#dc2626' }}>Error loading venues: {error}</p>
+            <div className="rounded-2xl border border-rose-400/35 bg-rose-950/60 p-5 text-center text-sm font-semibold text-rose-200">
+              Error loading venues: {error}
+            </div>
           ) : venues.length === 0 ? (
-            <p>
+            <div className="rounded-2xl border border-emerald-500/20 bg-forest-800/75 p-6 text-center text-sm text-emerald-200/80">
               {profile.role === 'staff'
                 ? 'No sites have been assigned to your staff account yet. Ask an admin to assign your venue.'
                 : 'No venues found for your organization yet.'}
-            </p>
+            </div>
           ) : (
-            <div style={{ display: 'grid', gap: '1rem' }}>
+            <div className="grid gap-3.5">
               {venues.map((venue) => (
                 <Link
                   key={venue.id}
                   to={`/venues/${venue.id}`}
-                  style={{ textDecoration: 'none', color: 'inherit' }}
+                  className="group block rounded-2xl border border-emerald-500/25 bg-forest-800/85 p-5 text-left shadow-md transition hover:border-moss-400/60 hover:bg-forest-700/80"
                 >
-                  <div style={cardStyle}>
-                    <div
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                      }}
-                    >
-                      <h4>{venue.name}</h4>
-                      <span
-                        style={{
-                          color: '#2c5e43',
-                          fontWeight: 'bold',
-                          fontSize: '0.9rem',
-                        }}
-                      >
-                        Open Roster →
-                      </span>
+                  <div className="flex items-center justify-between gap-4">
+                    <div>
+                      <h4 className="text-base font-bold text-moss-200 group-hover:text-moss-300 sm:text-lg">
+                        {venue.name}
+                      </h4>
+                      <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-emerald-200/70 sm:text-sm">
+                        <MapPin className="h-3.5 w-3.5 shrink-0 text-moss-400" />
+                        {venue.address || 'No address listed'}
+                      </p>
                     </div>
-                    <p
-                      style={{
-                        color: '#4b5563',
-                        fontSize: '0.9rem',
-                        marginTop: '0.25rem',
-                      }}
-                    >
-                      {venue.address || 'No address listed'}
-                    </p>
+
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-moss-400/35 bg-forest-950/75 px-3 py-2 text-xs font-bold text-moss-300 transition group-hover:border-moss-400 group-hover:bg-moss-500 group-hover:text-forest-950 sm:text-sm">
+                      Open Roster
+                      <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+                    </span>
                   </div>
                 </Link>
               ))}
@@ -155,20 +153,4 @@ export default function Home() {
       )}
     </div>
   )
-}
-
-const bannerStyle: React.CSSProperties = {
-  padding: '1.25rem',
-  background: '#ecfdf5',
-  border: '1px solid #a7f3d0',
-  borderRadius: '8px',
-  marginBottom: '1.5rem',
-}
-
-const cardStyle: React.CSSProperties = {
-  padding: '1rem 1.25rem',
-  background: '#ffffff',
-  border: '1px solid #e5e7eb',
-  borderRadius: '8px',
-  boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
 }

@@ -1,5 +1,13 @@
 import { useEffect, useState } from 'react'
-import { useOutletContext } from 'react-router'
+import { Link, useOutletContext } from 'react-router'
+import {
+  Megaphone,
+  Pin,
+  MessageSquare,
+  Send,
+  ShieldAlert,
+  MapPin,
+} from 'lucide-react'
 import { supabase } from '../utils/supabaseClient'
 import type { UserProfile, Venue } from '../models/database'
 
@@ -17,6 +25,53 @@ interface StaffPost {
   content: string
   isAnnouncement: boolean
   createdAt: string
+}
+
+interface VenueRow {
+  id: number
+  organization_id: number
+  name: string
+  address: string | null
+}
+
+interface StaffVenueJoinRow {
+  venue_id: number
+  venues: VenueRow | VenueRow[] | null
+}
+
+interface AuthorJoin {
+  name?: string | null
+  role?: string | null
+}
+
+interface StaffPostRow {
+  id: number
+  author_id: string
+  venue_id: number | null
+  title: string
+  content: string
+  is_announcement: boolean | null
+  created_at: string
+  profiles?: AuthorJoin | AuthorJoin[] | null
+}
+
+function mapStaffPostRow(
+  p: StaffPostRow,
+  fallbackName = 'Team Member',
+  fallbackRole = 'staff',
+): StaffPost {
+  const author = Array.isArray(p.profiles) ? p.profiles[0] : p.profiles
+  return {
+    id: p.id,
+    authorId: p.author_id,
+    authorName: author?.name ?? fallbackName,
+    authorRole: author?.role ?? fallbackRole,
+    venueId: p.venue_id,
+    title: p.title,
+    content: p.content,
+    isAnnouncement: Boolean(p.is_announcement),
+    createdAt: p.created_at,
+  }
 }
 
 export default function StaffZone() {
@@ -39,8 +94,6 @@ export default function StaffZone() {
     let cancelled = false
 
     async function fetchInitialData() {
-      setError(null)
-
       let loadedVenues: Venue[] = []
 
       if (profile.role === 'admin') {
@@ -57,7 +110,7 @@ export default function StaffZone() {
           return
         }
 
-        loadedVenues = (vData || []).map((v) => ({
+        loadedVenues = ((vData ?? []) as VenueRow[]).map((v) => ({
           id: v.id,
           organizationId: v.organization_id,
           name: v.name,
@@ -76,12 +129,12 @@ export default function StaffZone() {
           return
         }
 
-        loadedVenues = (svData || [])
-          .map((row: any) =>
+        loadedVenues = ((svData ?? []) as StaffVenueJoinRow[])
+          .map((row) =>
             Array.isArray(row.venues) ? row.venues[0] : row.venues,
           )
-          .filter(Boolean)
-          .map((v: any) => ({
+          .filter((v): v is VenueRow => Boolean(v))
+          .map((v) => ({
             id: v.id,
             organizationId: v.organization_id,
             name: v.name,
@@ -107,21 +160,11 @@ export default function StaffZone() {
       if (postsErr) {
         setError(postsErr.message)
       } else {
-        const mapped: StaffPost[] = (postsData || []).map((p: any) => {
-          const author = Array.isArray(p.profiles) ? p.profiles[0] : p.profiles
-          return {
-            id: p.id,
-            authorId: p.author_id,
-            authorName: author?.name ?? 'Team Member',
-            authorRole: author?.role ?? 'staff',
-            venueId: p.venue_id,
-            title: p.title,
-            content: p.content,
-            isAnnouncement: Boolean(p.is_announcement),
-            createdAt: p.created_at,
-          }
-        })
+        const mapped = ((postsData ?? []) as StaffPostRow[]).map((p) =>
+          mapStaffPostRow(p),
+        )
         setPosts(mapped)
+        setError(null)
       }
 
       setLoading(false)
@@ -160,20 +203,11 @@ export default function StaffZone() {
     if (insertErr) {
       setError(insertErr.message)
     } else if (data) {
-      const author = Array.isArray(data.profiles)
-        ? data.profiles[0]
-        : data.profiles
-      const newPost: StaffPost = {
-        id: data.id,
-        authorId: data.author_id,
-        authorName: author?.name ?? profile.name,
-        authorRole: author?.role ?? profile.role,
-        venueId: data.venue_id,
-        title: data.title,
-        content: data.content,
-        isAnnouncement: Boolean(data.is_announcement),
-        createdAt: data.created_at,
-      }
+      const newPost = mapStaffPostRow(
+        data as StaffPostRow,
+        profile.name,
+        profile.role,
+      )
       setPosts((prev) => [newPost, ...prev])
       setTitle('')
       setContent('')
@@ -185,40 +219,64 @@ export default function StaffZone() {
 
   if (!isStaffOrAdmin) {
     return (
-      <div style={cardStyle}>
-        <h3>Access Restricted</h3>
-        <p>The Staff Zone is only available to kaimahi (staff) and admins.</p>
+      <div className="mx-auto max-w-lg rounded-2xl border border-rose-400/35 bg-rose-950/60 p-6 text-center text-rose-200 shadow-lg">
+        <ShieldAlert className="mx-auto mb-2 h-7 w-7 text-rose-300" />
+        <h3 className="text-lg font-bold text-rose-200">Access Restricted</h3>
+        <p className="mt-1 text-sm text-rose-200/80">
+          The Staff Zone is only available to kaimahi (staff) and admins.
+        </p>
+        <Link
+          to="/"
+          className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-moss-500 px-4 py-2 text-xs font-bold text-forest-950 transition hover:bg-moss-400"
+        >
+          Back to Dashboard
+        </Link>
       </div>
     )
   }
 
-  if (loading) return <p>Loading Staff Zone...</p>
+  if (loading) {
+    return (
+      <div className="mx-auto max-w-2xl rounded-2xl border border-emerald-500/20 bg-forest-800/75 p-6 text-center text-sm text-emerald-200/80">
+        Loading Staff Zone...
+      </div>
+    )
+  }
 
   const announcements = posts.filter((p) => p.isAnnouncement)
   const teamMessages = posts.filter((p) => !p.isAnnouncement)
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.75rem' }}>
-      <div>
-        <h2>Staff Zone 📣</h2>
-        <p style={{ color: '#4b5563', margin: '0.25rem 0 0' }}>
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+      {/* Header Banner */}
+      <section className="rounded-2xl border border-emerald-500/25 bg-forest-800/90 p-5 text-center shadow-lg sm:text-left">
+        <h2 className="inline-flex items-center gap-2 text-2xl font-bold text-moss-300">
+          <Megaphone className="h-5 w-5 text-moss-400" />
+          Staff Zone
+        </h2>
+        <p className="mt-1 text-xs text-emerald-200/75 sm:text-sm">
           Internal announcements, shift handovers, and team messaging for staff
           and admins only.
         </p>
-      </div>
+      </section>
 
-      {error && <div style={errorStyle}>{error}</div>}
+      {error && (
+        <div className="rounded-2xl border border-rose-400/35 bg-rose-950/65 p-4 text-center text-sm font-semibold text-rose-200">
+          {error}
+        </div>
+      )}
 
       {/* New Staff Post / Announcement */}
-      <section style={cardStyle}>
-        <h3 style={{ marginTop: 0 }}>Post to Team</h3>
-        <form
-          onSubmit={handleCreatePost}
-          style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}
-        >
+      <section className="rounded-2xl border border-emerald-500/25 bg-forest-800/90 p-5 shadow-lg">
+        <h3 className="mb-3.5 text-base font-bold text-moss-300">
+          Post to Team
+        </h3>
+        <form onSubmit={handleCreatePost} className="space-y-3.5">
           {venues.length > 0 && (
             <div>
-              <label style={labelStyle}>Site / Venue Context</label>
+              <label className="mb-1 block text-xs font-semibold text-emerald-200">
+                Site / Venue Context
+              </label>
               <select
                 value={selectedVenueId}
                 onChange={(e) =>
@@ -226,7 +284,7 @@ export default function StaffZone() {
                     e.target.value ? Number(e.target.value) : '',
                   )
                 }
-                style={inputStyle}
+                className="w-full rounded-xl border border-emerald-500/30 bg-forest-950/85 px-3.5 py-2 text-sm text-moss-200 focus:border-moss-400 focus:outline-none"
               >
                 <option value="">All Assigned / General</option>
                 {venues.map((v) => (
@@ -239,86 +297,96 @@ export default function StaffZone() {
           )}
 
           <div>
-            <label style={labelStyle}>Subject / Title *</label>
+            <label className="mb-1 block text-xs font-semibold text-emerald-200">
+              Subject / Title *
+            </label>
             <input
               type="text"
               required
               placeholder="e.g. Afternoon tea allergy check or van arrival update"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              style={inputStyle}
+              className="w-full rounded-xl border border-emerald-500/30 bg-forest-950/85 px-3.5 py-2 text-sm text-moss-200 placeholder-emerald-400/40 focus:border-moss-400 focus:outline-none"
             />
           </div>
 
           <div>
-            <label style={labelStyle}>Message *</label>
+            <label className="mb-1 block text-xs font-semibold text-emerald-200">
+              Message *
+            </label>
             <textarea
               required
               rows={3}
               placeholder="Share shift notes, updates, or reminders with the team..."
               value={content}
               onChange={(e) => setContent(e.target.value)}
-              style={inputStyle}
+              className="w-full rounded-xl border border-emerald-500/30 bg-forest-950/85 px-3.5 py-2 text-sm text-moss-200 placeholder-emerald-400/40 focus:border-moss-400 focus:outline-none"
             />
           </div>
 
           {profile.role === 'admin' && (
-            <label
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.5rem',
-                fontSize: '0.9rem',
-                fontWeight: 'bold',
-                color: '#1f2937',
-              }}
-            >
+            <label className="flex cursor-pointer items-center gap-2 text-xs font-bold text-moss-200 sm:text-sm">
               <input
                 type="checkbox"
                 checked={isAnnouncement}
                 onChange={(e) => setIsAnnouncement(e.target.checked)}
+                className="h-4 w-4 accent-moss-500"
               />
+              <Pin className="h-3.5 w-3.5 text-amber-300" />
               Pin as Official Staff Announcement
             </label>
           )}
 
-          <button type="submit" disabled={submitting} style={buttonStyle}>
-            {submitting ? 'Posting...' : 'Post Message'}
-          </button>
+          <div className="pt-1">
+            <button
+              type="submit"
+              disabled={submitting}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-moss-500 px-4 py-2 text-xs font-bold text-forest-950 shadow-sm transition hover:bg-moss-400 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <Send className="h-3.5 w-3.5" />
+              {submitting ? 'Posting...' : 'Post Message'}
+            </button>
+          </div>
         </form>
       </section>
 
-      {/* Announcements */}
-      <section style={cardStyle}>
-        <h3 style={{ marginTop: 0 }}>
-          📌 Staff Announcements ({announcements.length})
+      {/* Pinned Announcements */}
+      <section className="rounded-2xl border border-amber-400/30 bg-forest-800/90 p-5 shadow-lg">
+        <h3 className="mb-3 inline-flex items-center gap-2 text-base font-bold text-amber-300">
+          <Pin className="h-4 w-4" />
+          Staff Announcements ({announcements.length})
         </h3>
         {announcements.length === 0 ? (
-          <p style={{ color: '#6b7280', fontSize: '0.9rem' }}>
+          <p className="text-xs text-emerald-200/70 sm:text-sm">
             No announcements pinned right now.
           </p>
         ) : (
-          <div
-            style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}
-          >
+          <div className="flex flex-col gap-3">
             {announcements.map((post) => {
               const venueName = venues.find((v) => v.id === post.venueId)?.name
               return (
                 <article
                   key={post.id}
-                  style={{
-                    ...postCardStyle,
-                    background: '#fffbeb',
-                    borderColor: '#f59e0b',
-                  }}
+                  className="rounded-xl border border-amber-400/35 bg-amber-950/35 p-4 text-left"
                 >
-                  <div style={{ fontSize: '0.8rem', color: '#92400e' }}>
-                    <strong>{post.authorName}</strong> ({post.authorRole})
-                    {venueName ? ` • ${venueName}` : ''} •{' '}
-                    {new Date(post.createdAt).toLocaleString('en-NZ')}
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs text-amber-200/80">
+                    <span className="font-bold text-amber-300">
+                      {post.authorName}
+                    </span>
+                    <span>({post.authorRole})</span>
+                    {venueName && (
+                      <span className="inline-flex items-center gap-1">
+                        • <MapPin className="h-3 w-3" /> {venueName}
+                      </span>
+                    )}
+                    <span>
+                      • {new Date(post.createdAt).toLocaleString('en-NZ')}
+                    </span>
                   </div>
-                  <h4 style={{ margin: '0.35rem 0' }}>{post.title}</h4>
-                  <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>
+                  <h4 className="mt-1.5 text-base font-bold text-moss-200">
+                    {post.title}
+                  </h4>
+                  <p className="mt-1 text-sm whitespace-pre-wrap text-emerald-100/90">
                     {post.content}
                   </p>
                 </article>
@@ -329,29 +397,43 @@ export default function StaffZone() {
       </section>
 
       {/* Team Messages */}
-      <section style={cardStyle}>
-        <h3 style={{ marginTop: 0 }}>
-          💬 Team Messages ({teamMessages.length})
+      <section className="rounded-2xl border border-emerald-500/25 bg-forest-800/90 p-5 shadow-lg">
+        <h3 className="mb-3 inline-flex items-center gap-2 text-base font-bold text-moss-300">
+          <MessageSquare className="h-4 w-4 text-moss-400" />
+          Team Messages ({teamMessages.length})
         </h3>
         {teamMessages.length === 0 ? (
-          <p style={{ color: '#6b7280', fontSize: '0.9rem' }}>
+          <p className="text-xs text-emerald-200/70 sm:text-sm">
             No team messages yet. Start the kōrero above!
           </p>
         ) : (
-          <div
-            style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}
-          >
+          <div className="flex flex-col gap-3">
             {teamMessages.map((post) => {
               const venueName = venues.find((v) => v.id === post.venueId)?.name
               return (
-                <article key={post.id} style={postCardStyle}>
-                  <div style={{ fontSize: '0.8rem', color: '#4b5563' }}>
-                    <strong>{post.authorName}</strong> ({post.authorRole})
-                    {venueName ? ` • ${venueName}` : ''} •{' '}
-                    {new Date(post.createdAt).toLocaleString('en-NZ')}
+                <article
+                  key={post.id}
+                  className="rounded-xl border border-emerald-500/20 bg-forest-950/75 p-4 text-left"
+                >
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs text-emerald-300/70">
+                    <span className="font-bold text-moss-300">
+                      {post.authorName}
+                    </span>
+                    <span>({post.authorRole})</span>
+                    {venueName && (
+                      <span className="inline-flex items-center gap-1">
+                        • <MapPin className="h-3 w-3 text-moss-400" />{' '}
+                        {venueName}
+                      </span>
+                    )}
+                    <span>
+                      • {new Date(post.createdAt).toLocaleString('en-NZ')}
+                    </span>
                   </div>
-                  <h4 style={{ margin: '0.35rem 0' }}>{post.title}</h4>
-                  <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>
+                  <h4 className="mt-1.5 text-base font-bold text-moss-200">
+                    {post.title}
+                  </h4>
+                  <p className="mt-1 text-sm whitespace-pre-wrap text-emerald-100/85">
                     {post.content}
                   </p>
                 </article>
@@ -362,53 +444,4 @@ export default function StaffZone() {
       </section>
     </div>
   )
-}
-
-const cardStyle: React.CSSProperties = {
-  border: '1px solid #e5e7eb',
-  borderRadius: '8px',
-  padding: '1.25rem',
-  background: '#ffffff',
-}
-
-const postCardStyle: React.CSSProperties = {
-  border: '1px solid #e5e7eb',
-  borderRadius: '6px',
-  padding: '0.9rem',
-  background: '#f9fafb',
-}
-
-const labelStyle: React.CSSProperties = {
-  display: 'block',
-  fontSize: '0.85rem',
-  fontWeight: 'bold',
-  marginBottom: '0.3rem',
-}
-
-const inputStyle: React.CSSProperties = {
-  width: '100%',
-  padding: '0.5rem',
-  borderRadius: '6px',
-  border: '1px solid #cbd5e1',
-  fontSize: '0.95rem',
-  boxSizing: 'border-box',
-}
-
-const buttonStyle: React.CSSProperties = {
-  alignSelf: 'flex-start',
-  padding: '0.55rem 1rem',
-  background: '#2c5e43',
-  color: '#ffffff',
-  border: 'none',
-  borderRadius: '6px',
-  fontWeight: 'bold',
-  cursor: 'pointer',
-}
-
-const errorStyle: React.CSSProperties = {
-  padding: '0.75rem 1rem',
-  background: '#fee2e2',
-  color: '#991b1b',
-  borderRadius: '6px',
-  fontWeight: 'bold',
 }

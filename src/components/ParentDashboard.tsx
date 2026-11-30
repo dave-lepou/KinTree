@@ -1,417 +1,277 @@
 import { useEffect, useState } from 'react'
+import {
+  Baby,
+  MapPin,
+  HeartPulse,
+  Utensils,
+  CheckCircle2,
+  XCircle,
+  LogOut,
+  Clock,
+  Sparkles,
+} from 'lucide-react'
 import { useUserProfile } from '../hooks/useUserProfile'
 import { supabase } from '../utils/supabaseClient'
-import type { AttendanceStatus, Child, Venue } from '../models/database'
+import type {
+  AttendanceRecord,
+  AttendanceStatus,
+  Child,
+  ChildStatus,
+  Venue,
+} from '../models/database'
+
+interface ChildRow {
+  id: number
+  parent_id: string
+  venue_id: number | null
+  name: string
+  image_url: string | null
+  medical_notes: string | null
+  dietary_requirements: string | null
+  status: ChildStatus | null
+}
+
+interface VenueRow {
+  id: number
+  organization_id: number
+  name: string
+  address: string | null
+}
+
+interface AttendanceRow {
+  id: number
+  child_id: number
+  date: string
+  status: AttendanceStatus
+  checked_in_by: string | null
+}
 
 export default function ParentDashboard() {
   const { profile } = useUserProfile()
   const [children, setChildren] = useState<Child[]>([])
-  const [venues, setVenues] = useState<Venue[]>([])
-  const [todayAttendance, setTodayAttendance] = useState<
-    Record<number, AttendanceStatus>
+  const [venues, setVenues] = useState<Record<number, Venue>>({})
+  const [attendanceMap, setAttendanceMap] = useState<
+    Record<number, AttendanceRecord>
   >({})
   const [loading, setLoading] = useState(true)
-  const [showEnrolForm, setShowEnrolForm] = useState(false)
-
-  // Enrolment Request Form State
-  const [childName, setChildName] = useState('')
-  const [venueId, setVenueId] = useState<number | ''>('')
-  const [medicalNotes, setMedicalNotes] = useState('')
-  const [dietaryRequirements, setDietaryRequirements] = useState('')
-  const [submitting, setSubmitting] = useState(false)
-  const [feedback, setFeedback] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  const today = new Date().toLocaleDateString('en-CA') // YYYY-MM-DD
-  const displayDate = today.split('-').reverse().join('-')
+  const todayStr = new Date().toISOString().split('T')[0]
 
   useEffect(() => {
-    loadParentData()
-  }, [profile.id, profile.organizationId])
+    let cancelled = false
 
-  async function loadParentData() {
-    setLoading(true)
-    const [childrenRes, venuesRes] = await Promise.all([
-      supabase
+    async function loadWhanauData() {
+      const { data: childrenData, error: childErr } = await supabase
         .from('children')
         .select('*')
         .eq('parent_id', profile.id)
-        .order('name'),
-      supabase
-        .from('venues')
-        .select('id, organization_id, name, address')
-        .eq('organization_id', profile.organizationId)
-        .order('name'),
-    ])
+        .order('name')
 
-    let mappedChildren: Child[] = []
-    if (childrenRes.data) {
-      mappedChildren = childrenRes.data.map((c) => ({
+      if (cancelled) return
+
+      if (childErr) {
+        setError(childErr.message)
+        setLoading(false)
+        return
+      }
+
+      const rows = (childrenData ?? []) as ChildRow[]
+      const mappedChildren: Child[] = rows.map((c) => ({
         id: c.id,
         parentId: c.parent_id,
-        venueId: c.venue_id,
+        venueId: c.venue_id ?? 0,
         name: c.name,
         imageUrl: c.image_url,
         medicalNotes: c.medical_notes,
         dietaryRequirements: c.dietary_requirements,
-        status: c.status,
+        status: c.status ?? 'active',
       }))
       setChildren(mappedChildren)
-    }
 
-    if (venuesRes.data) {
-      const mappedVenues = venuesRes.data.map((v) => ({
-        id: v.id,
-        organizationId: v.organization_id,
-        name: v.name,
-        address: v.address,
-      }))
-      setVenues(mappedVenues)
-      if (mappedVenues.length > 0 && venueId === '') {
-        setVenueId(mappedVenues[0].id)
-      }
-    }
-
-    // Fetch today's attendance for active children
-    const activeIds = mappedChildren
-      .filter((c) => c.status !== 'pending')
-      .map((c) => c.id)
-
-    if (activeIds.length > 0) {
-      const { data: attData } = await supabase
-        .from('attendance')
-        .select('child_id, status')
-        .in('child_id', activeIds)
-        .eq('date', today)
-
-      if (attData) {
-        const statusMap: Record<number, AttendanceStatus> = {}
-        attData.forEach((row) => {
-          statusMap[row.child_id] = row.status as AttendanceStatus
-        })
-        setTodayAttendance(statusMap)
-      }
-    }
-
-    setLoading(false)
-  }
-
-  async function handleRequestEnrolment(e: React.FormEvent) {
-    e.preventDefault()
-    if (!childName.trim() || !venueId) return
-
-    setSubmitting(true)
-    setError(null)
-    setFeedback(null)
-
-    const { error: insertError } = await supabase.from('children').insert({
-      name: childName.trim(),
-      venue_id: Number(venueId),
-      parent_id: profile.id,
-      medical_notes: medicalNotes.trim() || null,
-      dietary_requirements: dietaryRequirements.trim() || null,
-      status: 'pending',
-    })
-
-    if (insertError) {
-      setError(`Could not submit enrolment: ${insertError.message}`)
-    } else {
-      setFeedback(
-        `Ngā mihi! Enrolment request for ${childName.trim()} has been sent to the centre coordinator for approval.`,
+      const venueIds = Array.from(
+        new Set(mappedChildren.map((c) => c.venueId).filter((id) => id > 0)),
       )
-      setChildName('')
-      setMedicalNotes('')
-      setDietaryRequirements('')
-      setShowEnrolForm(false)
-      await loadParentData()
+
+      if (venueIds.length > 0) {
+        const { data: venueData } = await supabase
+          .from('venues')
+          .select('id, organization_id, name, address')
+          .in('id', venueIds)
+
+        if (!cancelled && venueData) {
+          const vMap: Record<number, Venue> = {}
+          for (const v of venueData as VenueRow[]) {
+            vMap[v.id] = {
+              id: v.id,
+              organizationId: v.organization_id,
+              name: v.name,
+              address: v.address,
+            }
+          }
+          setVenues(vMap)
+        }
+      }
+
+      const childIds = mappedChildren.map((c) => c.id)
+      if (childIds.length > 0) {
+        const { data: attData } = await supabase
+          .from('attendance')
+          .select('id, child_id, date, status, checked_in_by')
+          .in('child_id', childIds)
+          .eq('date', todayStr)
+
+        if (!cancelled && attData) {
+          const aMap: Record<number, AttendanceRecord> = {}
+          for (const row of attData as AttendanceRow[]) {
+            aMap[row.child_id] = {
+              id: row.id,
+              childId: row.child_id,
+              date: row.date,
+              status: row.status,
+              checkedInBy: row.checked_in_by,
+            }
+          }
+          setAttendanceMap(aMap)
+        }
+      }
+
+      setError(null)
+      setLoading(false)
     }
 
-    setSubmitting(false)
-  }
+    void loadWhanauData()
+
+    return () => {
+      cancelled = true
+    }
+  }, [profile.id, todayStr])
 
   function renderAttendanceBadge(status?: AttendanceStatus) {
-    if (status === 'present') {
-      return (
-        <span style={pillStyle('#dcfce7', '#166534')}>
-          ✅ Checked In (Present)
-        </span>
-      )
+    switch (status) {
+      case 'present':
+        return (
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-moss-400/40 bg-moss-500/20 px-3 py-1 text-xs font-bold text-moss-300">
+            <CheckCircle2 className="h-3.5 w-3.5" />
+            Checked In
+          </span>
+        )
+      case 'picked-up':
+        return (
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-400/40 bg-sky-950/70 px-3 py-1 text-xs font-bold text-sky-200">
+            <LogOut className="h-3.5 w-3.5" />
+            Picked Up
+          </span>
+        )
+      case 'absent':
+        return (
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-400/40 bg-rose-950/70 px-3 py-1 text-xs font-bold text-rose-200">
+            <XCircle className="h-3.5 w-3.5" />
+            Marked Absent
+          </span>
+        )
+      default:
+        return (
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/35 bg-amber-950/60 px-3 py-1 text-xs font-bold text-amber-200">
+            <Clock className="h-3.5 w-3.5" />
+            Awaiting Check-In
+          </span>
+        )
     }
-    if (status === 'picked-up') {
-      return <span style={pillStyle('#dbeafe', '#1e40af')}>🚗 Picked Up</span>
-    }
-    if (status === 'absent') {
-      return (
-        <span style={pillStyle('#fee2e2', '#991b1b')}>❌ Marked Absent</span>
-      )
-    }
-    return (
-      <span style={pillStyle('#f3f4f6', '#4b5563')}>🕒 Not Checked In Yet</span>
-    )
   }
 
-  if (loading) return <p>Loading your whānau dashboard...</p>
-
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: '0.75rem',
-        }}
-      >
-        <div>
-          <h3 style={{ margin: 0 }}>Your Tamariki ({children.length})</h3>
-          <p
-            style={{ margin: '0.2rem 0 0', fontSize: '0.85rem', color: '#555' }}
-          >
-            Today&apos;s Roll Status ({displayDate})
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => {
-            setShowEnrolForm(!showEnrolForm)
-            setError(null)
-            setFeedback(null)
-          }}
-          style={{
-            padding: '0.5rem 0.9rem',
-            background: '#2c5e43',
-            color: 'white',
-            border: 'none',
-            borderRadius: '6px',
-            fontWeight: 'bold',
-            cursor: 'pointer',
-          }}
-        >
-          {showEnrolForm ? 'Cancel' : '+ Enrol a Tamaiti'}
-        </button>
+    <section className="flex flex-col gap-4">
+      <div className="flex flex-col items-center justify-between gap-1 text-center sm:flex-row sm:text-left">
+        <h3 className="inline-flex items-center gap-2 text-lg font-bold tracking-tight text-moss-300">
+          <Sparkles className="h-4 w-4 text-moss-400" />
+          Whānau Dashboard — Tamariki
+        </h3>
+        <span className="text-xs font-semibold text-emerald-300/70">
+          Today: {todayStr}
+        </span>
       </div>
 
-      {feedback && (
-        <div
-          style={{
-            padding: '0.75rem 1rem',
-            background: '#dcfce7',
-            color: '#166534',
-            borderRadius: '6px',
-            fontWeight: 'bold',
-          }}
-        >
-          {feedback}
+      {loading ? (
+        <div className="rounded-2xl border border-emerald-500/20 bg-forest-800/75 p-6 text-center text-sm text-emerald-200/80">
+          Loading tamariki details...
         </div>
-      )}
-
-      {error && (
-        <div
-          style={{
-            padding: '0.75rem 1rem',
-            background: '#fee2e2',
-            color: '#991b1b',
-            borderRadius: '6px',
-            fontWeight: 'bold',
-          }}
-        >
+      ) : error ? (
+        <div className="rounded-2xl border border-rose-400/35 bg-rose-950/60 p-5 text-center text-sm font-semibold text-rose-200">
           {error}
         </div>
-      )}
-
-      {showEnrolForm && (
-        <form
-          onSubmit={handleRequestEnrolment}
-          style={{
-            padding: '1.25rem',
-            border: '1px solid #d1d5db',
-            borderRadius: '8px',
-            background: '#f9fafb',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '0.85rem',
-          }}
-        >
-          <h4 style={{ margin: 0 }}>New Tamaiti Enrolment Request</h4>
-          <p style={{ margin: 0, fontSize: '0.85rem', color: '#4b5563' }}>
-            Your centre coordinator will review and approve this enrolment
-            before your child appears on the daily roll.
-          </p>
-
-          <div>
-            <label style={labelStyle}>Child&apos;s Full Name *</label>
-            <input
-              type="text"
-              required
-              placeholder="e.g. Tama Williams"
-              value={childName}
-              onChange={(e) => setChildName(e.target.value)}
-              style={inputStyle}
-            />
-          </div>
-
-          <div>
-            <label style={labelStyle}>Preferred Venue *</label>
-            <select
-              required
-              value={venueId}
-              onChange={(e) => setVenueId(Number(e.target.value))}
-              style={inputStyle}
-            >
-              <option value="">-- Select Venue --</option>
-              {venues.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label style={labelStyle}>Medical Notes (optional)</label>
-            <input
-              type="text"
-              placeholder="e.g. Asthma inhaler, allergies"
-              value={medicalNotes}
-              onChange={(e) => setMedicalNotes(e.target.value)}
-              style={inputStyle}
-            />
-          </div>
-
-          <div>
-            <label style={labelStyle}>Dietary Requirements (optional)</label>
-            <input
-              type="text"
-              placeholder="e.g. Vegetarian, nut-free"
-              value={dietaryRequirements}
-              onChange={(e) => setDietaryRequirements(e.target.value)}
-              style={inputStyle}
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={submitting}
-            style={{
-              padding: '0.6rem 1rem',
-              background: '#2c5e43',
-              color: 'white',
-              border: 'none',
-              borderRadius: '4px',
-              fontWeight: 'bold',
-              cursor: 'pointer',
-              alignSelf: 'flex-start',
-            }}
-          >
-            {submitting ? 'Submitting...' : 'Submit Enrolment Request'}
-          </button>
-        </form>
-      )}
-
-      {children.length === 0 ? (
-        <p style={{ color: '#4b5563' }}>
-          No tamariki linked to your account yet. Click{' '}
-          <strong>+ Enrol a Tamaiti</strong> above to request enrolment!
-        </p>
+      ) : children.length === 0 ? (
+        <div className="rounded-2xl border border-emerald-500/20 bg-forest-800/80 p-6 text-center text-sm text-emerald-200/80">
+          No tamariki are linked to your profile yet. If you just submitted an
+          enrolment request, your admin will review it shortly.
+        </div>
       ) : (
-        <div style={{ display: 'grid', gap: '1rem' }}>
+        <div className="grid gap-4">
           {children.map((child) => {
-            const venue = venues.find((v) => v.id === child.venueId)
-            const isPending = child.status === 'pending'
-            const status = todayAttendance[child.id]
+            const venue = child.venueId ? venues[child.venueId] : undefined
+            const todayRecord = attendanceMap[child.id]
 
             return (
-              <div
+              <article
                 key={child.id}
-                style={{
-                  padding: '1rem 1.25rem',
-                  border: isPending ? '1px solid #f59e0b' : '1px solid #e5e7eb',
-                  borderRadius: '8px',
-                  background: isPending ? '#fffbeb' : '#ffffff',
-                }}
+                className="rounded-2xl border border-emerald-500/25 bg-forest-800/85 p-5 shadow-md"
               >
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    flexWrap: 'wrap',
-                    gap: '0.5rem',
-                  }}
-                >
-                  <h4 style={{ margin: 0 }}>{child.name}</h4>
-                  {isPending ? (
-                    <span style={pillStyle('#fef3c7', '#92400e')}>
-                      ⏳ Pending Admin Approval
-                    </span>
-                  ) : (
-                    renderAttendanceBadge(status)
-                  )}
+                <div className="flex flex-col items-center justify-between gap-3 border-b border-emerald-500/15 pb-4 text-center sm:flex-row sm:text-left">
+                  <div className="flex flex-col items-center gap-3 sm:flex-row">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-moss-400/35 bg-forest-950 text-moss-300">
+                      <Baby className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
+                        <h4 className="text-lg font-bold text-moss-200">
+                          {child.name}
+                        </h4>
+                        {child.status === 'pending' && (
+                          <span className="rounded-full border border-amber-400/40 bg-amber-950/70 px-2.5 py-0.5 text-[11px] font-bold text-amber-200 uppercase">
+                            Pending Approval
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-emerald-200/75 sm:text-sm">
+                        <MapPin className="h-3.5 w-3.5 shrink-0 text-moss-400" />
+                        {venue ? venue.name : 'Venue pending assignment'}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div>{renderAttendanceBadge(todayRecord?.status)}</div>
                 </div>
-                <p
-                  style={{
-                    margin: '0.35rem 0 0',
-                    fontSize: '0.9rem',
-                    color: '#4b5563',
-                  }}
-                >
-                  <strong>Venue:</strong> {venue?.name || 'Assigned Venue'}
-                </p>
-                {child.medicalNotes && (
-                  <p
-                    style={{
-                      margin: '0.25rem 0 0',
-                      fontSize: '0.85rem',
-                      color: '#b91c1c',
-                    }}
-                  >
-                    <strong>Medical:</strong> {child.medicalNotes}
-                  </p>
+
+                {(child.medicalNotes || child.dietaryRequirements) && (
+                  <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
+                    {child.medicalNotes && (
+                      <div className="rounded-xl border border-rose-400/30 bg-rose-950/45 p-3 text-left text-xs text-rose-200 sm:text-sm">
+                        <div className="mb-1 inline-flex items-center gap-1.5 font-bold text-rose-300">
+                          <HeartPulse className="h-4 w-4 shrink-0" />
+                          Medical Notes
+                        </div>
+                        <p className="text-rose-100/90">{child.medicalNotes}</p>
+                      </div>
+                    )}
+
+                    {child.dietaryRequirements && (
+                      <div className="rounded-xl border border-amber-400/30 bg-amber-950/45 p-3 text-left text-xs text-amber-200 sm:text-sm">
+                        <div className="mb-1 inline-flex items-center gap-1.5 font-bold text-amber-300">
+                          <Utensils className="h-4 w-4 shrink-0" />
+                          Dietary Requirements
+                        </div>
+                        <p className="text-amber-100/90">
+                          {child.dietaryRequirements}
+                        </p>
+                      </div>
+                    )}
+                  </div>
                 )}
-                {child.dietaryRequirements && (
-                  <p
-                    style={{
-                      margin: '0.25rem 0 0',
-                      fontSize: '0.85rem',
-                      color: '#92400e',
-                    }}
-                  >
-                    <strong>Dietary:</strong> {child.dietaryRequirements}
-                  </p>
-                )}
-              </div>
+              </article>
             )
           })}
         </div>
       )}
-    </div>
+    </section>
   )
-}
-
-function pillStyle(bg: string, color: string): React.CSSProperties {
-  return {
-    padding: '0.22rem 0.6rem',
-    borderRadius: '999px',
-    fontSize: '0.78rem',
-    fontWeight: 'bold',
-    background: bg,
-    color,
-  }
-}
-
-const labelStyle: React.CSSProperties = {
-  display: 'block',
-  fontSize: '0.85rem',
-  fontWeight: 'bold',
-  marginBottom: '0.25rem',
-}
-
-const inputStyle: React.CSSProperties = {
-  width: '100%',
-  padding: '0.5rem',
-  borderRadius: '4px',
-  border: '1px solid #ccc',
-  boxSizing: 'border-box',
 }

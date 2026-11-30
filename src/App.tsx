@@ -1,11 +1,20 @@
 import { useEffect, useState } from 'react'
-import { Link, Outlet } from 'react-router'
+import { Link, Outlet, useLocation } from 'react-router'
 import type { Session } from '@supabase/supabase-js'
+import {
+  LayoutDashboard,
+  Sparkles,
+  HeartHandshake,
+  Users,
+  ShieldCheck,
+  LogOut,
+} from 'lucide-react'
 import { supabase } from './utils/supabaseClient'
 import type { UserProfile } from './models/database'
 import Login from './components/Login'
 
 export default function App() {
+  const { pathname } = useLocation()
   const [session, setSession] = useState<Session | null>(null)
   const [profile, setProfile] = useState<UserProfile | null>(null)
   const [profileLoading, setProfileLoading] = useState<boolean>(false)
@@ -52,7 +61,7 @@ export default function App() {
     }
 
     if (session?.user?.id) {
-      fetchUserProfile(session.user.id)
+      void fetchUserProfile(session.user.id)
     }
   }, [session])
 
@@ -62,115 +71,130 @@ export default function App() {
 
   const isStaffOrAdmin = profile?.role === 'staff' || profile?.role === 'admin'
 
-  return (
-    <div style={{ maxWidth: '800px', margin: '0 auto', padding: '2rem' }}>
-      <header
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          marginBottom: '1.5rem',
-        }}
-      >
-        <div>
-          <h1>Kintree 🌳</h1>
-          <p style={{ color: '#666' }}>
-            {profile?.organizations?.name ||
-              'Multi-Tenant Childcare & Community Management'}
-          </p>
-        </div>
+  const navItems = [
+    { to: '/', label: 'Dashboard', icon: LayoutDashboard, show: true },
+    { to: '/kidz-zone', label: 'Kidz Zone', icon: Sparkles, show: true },
+    {
+      to: '/private-feed',
+      label: 'Private Feed',
+      icon: HeartHandshake,
+      show: true,
+    },
+    {
+      to: '/staff-zone',
+      label: 'Staff Zone',
+      icon: Users,
+      show: Boolean(isStaffOrAdmin),
+    },
+    {
+      to: '/admin',
+      label: 'Admin',
+      icon: ShieldCheck,
+      show: profile?.role === 'admin',
+    },
+  ].filter((item) => item.show)
 
-        {session && (
-          <div style={{ textAlign: 'right' }}>
-            <p style={{ fontSize: '0.85rem', marginBottom: '0.5rem' }}>
-              Signed in as:{' '}
-              <strong>{profile?.name || session.user.email}</strong>
+  if (!session) {
+    return (
+      <div className="flex min-h-svh w-full flex-col items-center justify-center bg-gradient-to-b from-forest-950 via-forest-900 to-forest-950 px-4 py-10">
+        <Login />
+      </div>
+    )
+  }
+
+  return (
+    <div className="min-h-svh w-full bg-gradient-to-b from-forest-950 via-forest-900 to-forest-950 px-4 py-7 sm:px-6">
+      <div className="mx-auto flex max-w-4xl flex-col items-center">
+        {/* Centred Brand & Session Bar */}
+        <header className="mb-5 flex w-full flex-col items-center justify-between gap-4 rounded-2xl border border-emerald-500/25 bg-forest-800/85 p-4 text-center shadow-lg backdrop-blur-xs sm:flex-row sm:px-6 sm:text-left">
+          <div className="flex flex-col items-center gap-3.5 sm:flex-row">
+            <div className="logo-glow-ring h-16 w-16 shrink-0 overflow-hidden rounded-full border-2 border-moss-400/80 bg-forest-950 p-0.5">
+              <img
+                src="/kintree-logo.png"
+                alt="Kintree logo"
+                className="h-full w-full rounded-full object-cover"
+              />
+            </div>
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight text-moss-300">
+                Kintree
+              </h1>
+              <p className="text-xs font-medium text-emerald-300/75 sm:text-sm">
+                {profile?.organizations?.name ||
+                  'Multi-Tenant Childcare & Community Management'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-center gap-3 sm:justify-end">
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-semibold text-moss-200">
+                {profile?.name || session.user.email}
+              </span>
               {profile?.role && (
-                <span style={roleBadgeStyle}>{profile.role.toUpperCase()}</span>
+                <span className="inline-flex items-center rounded-full border border-emerald-400/30 bg-forest-950/80 px-2.5 py-0.5 text-[11px] font-bold tracking-wider text-moss-300 uppercase">
+                  {profile.role}
+                </span>
               )}
-            </p>
-            <button onClick={handleLogout} style={logoutButtonStyle}>
+            </div>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-rose-400/35 bg-rose-950/60 px-3 py-1.5 text-xs font-semibold text-rose-200 transition hover:bg-rose-900/70"
+            >
+              <LogOut className="h-3.5 w-3.5" />
               Log Out
             </button>
           </div>
-        )}
-      </header>
-
-      {session && profile && (
-        <header>
-          <nav
-            style={{
-              display: 'flex',
-              flexWrap: 'wrap',
-              gap: '0.5rem',
-              marginBottom: '2rem',
-            }}
-          >
-            <Link to="/" style={navButtonStyle}>
-              Dashboard
-            </Link>
-            <Link to="/kidz-zone" style={navButtonStyle}>
-              Kidz Zone
-            </Link>
-            <Link to="/private-feed" style={navButtonStyle}>
-              Private Feed
-            </Link>
-            {isStaffOrAdmin && (
-              <Link to="/staff-zone" style={navButtonStyle}>
-                Staff Zone
-              </Link>
-            )}
-            {profile.role === 'admin' && (
-              <Link to="/admin" style={navButtonStyle}>
-                Admin
-              </Link>
-            )}
-          </nav>
         </header>
-      )}
 
-      {!session ? (
-        <Login />
-      ) : profileLoading ? (
-        <p>Loading your Kintree profile...</p>
-      ) : profile ? (
-        <Outlet context={{ profile }} />
-      ) : (
-        <p>
-          No profile found for this account. Please contact your administrator.
-        </p>
-      )}
+        {/* Centred Role-Gated Navigation */}
+        {profile && (
+          <nav
+            aria-label="Primary navigation"
+            className="mb-7 flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-emerald-500/20 bg-forest-800/70 p-2"
+          >
+            {navItems.map((item) => {
+              const Icon = item.icon
+              const isActive =
+                item.to === '/'
+                  ? pathname === '/'
+                  : pathname.startsWith(item.to)
+
+              return (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-semibold transition ${
+                    isActive
+                      ? 'bg-moss-500 text-forest-950 shadow-sm'
+                      : 'text-emerald-200/85 hover:bg-forest-700 hover:text-moss-200'
+                  }`}
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  {item.label}
+                </Link>
+              )
+            })}
+          </nav>
+        )}
+
+        {/* Centred Main Content */}
+        <main className="w-full">
+          {profileLoading ? (
+            <div className="mx-auto max-w-md rounded-2xl border border-emerald-500/25 bg-forest-800/80 p-8 text-center text-sm text-emerald-200">
+              Loading your Kintree profile...
+            </div>
+          ) : profile ? (
+            <Outlet context={{ profile }} />
+          ) : (
+            <div className="mx-auto max-w-md rounded-2xl border border-amber-400/35 bg-amber-950/50 p-6 text-center text-sm text-amber-200">
+              No profile found for this account. Please contact your
+              administrator.
+            </div>
+          )}
+        </main>
+      </div>
     </div>
   )
-}
-
-const navButtonStyle: React.CSSProperties = {
-  padding: '0.5rem 1rem',
-  background: '#2c5e43',
-  color: 'white',
-  textDecoration: 'none',
-  borderRadius: '4px',
-  fontSize: '0.9rem',
-  fontWeight: 'bold',
-}
-
-const logoutButtonStyle: React.CSSProperties = {
-  padding: '0.4rem 0.8rem',
-  background: '#dc2626',
-  color: 'white',
-  border: 'none',
-  borderRadius: '4px',
-  fontSize: '0.85rem',
-  fontWeight: 'bold',
-  cursor: 'pointer',
-}
-
-const roleBadgeStyle: React.CSSProperties = {
-  marginLeft: '0.5rem',
-  padding: '0.15rem 0.4rem',
-  background: '#2c5e43',
-  color: 'white',
-  borderRadius: '4px',
-  fontSize: '0.7rem',
-  fontWeight: 'bold',
 }

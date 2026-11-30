@@ -1,623 +1,284 @@
 import { useEffect, useState } from 'react'
+import { HeartHandshake, Lock, Plus, Send } from 'lucide-react'
 import { useUserProfile } from '../hooks/useUserProfile'
 import { supabase } from '../utils/supabaseClient'
-import type { Post, Venue } from '../models/database'
+import type { Post } from '../models/database'
 
-interface PrivateFeedProps {
-  venueId?: number
+interface PostRow {
+  id: number
+  author_id: string
+  venue_id: number
+  type: 'kidz-zone' | 'private-feed'
+  target_family_id: string | null
+  title: string
+  content: string
+  image_url: string | null
+  created_at: string
+  profiles?: { name?: string | null } | null
 }
 
-interface WhanauOption {
+interface ParentOption {
   id: string
   name: string
 }
 
-export default function PrivateFeed({ venueId }: PrivateFeedProps) {
+export default function PrivateFeed() {
   const { profile } = useUserProfile()
   const isStaffOrAdmin = profile.role === 'admin' || profile.role === 'staff'
 
-  const [venues, setVenues] = useState<Venue[]>([])
-  const [selectedVenueId, setSelectedVenueId] = useState<number | null>(
-    venueId ?? null,
-  )
-
-  // Staff/Admin whānau conversation switcher state
-  const [whanauList, setWhanauList] = useState<WhanauOption[]>([])
-  const [selectedFamilyId, setSelectedFamilyId] = useState<string>('')
-
   const [posts, setPosts] = useState<Post[]>([])
-  const [loading, setLoading] = useState<boolean>(true)
+  const [parents, setParents] = useState<ParentOption[]>([])
+  const [targetFamilyId, setTargetFamilyId] = useState<string>('')
+  const [title, setTitle] = useState('')
+  const [content, setContent] = useState('')
+  const [showComposer, setShowComposer] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  const [title, setTitle] = useState<string>('')
-  const [content, setContent] = useState<string>('')
-  const [photoFile, setPhotoFile] = useState<File | null>(null)
-  const [editingPostId, setEditingPostId] = useState<number | null>(null)
-  const [submitting, setSubmitting] = useState<boolean>(false)
-  const [formError, setFormError] = useState<string | null>(null)
-
-  // 1. Resolve venue ID (from prop, parent's child, or org venues for staff/admin)
   useEffect(() => {
-    if (venueId) {
-      setSelectedVenueId(venueId)
-      return
-    }
+    let cancelled = false
 
-    async function loadInitialVenue() {
-      if (!isStaffOrAdmin) {
-        const { data: childData, error: childErr } = await supabase
-          .from('children')
-          .select('venue_id')
-          .limit(1)
-          .single()
-
-        if (childErr) {
-          setError('No linked venue found for your whānau account.')
-          setLoading(false)
-          return
-        }
-
-        setSelectedVenueId(childData.venue_id)
-        return
-      }
-
-      const { data, error: venueErr } = await supabase
-        .from('venues')
-        .select('id, organization_id, name, address')
-        .order('id')
-
-      if (venueErr) {
-        setError(venueErr.message)
-        setLoading(false)
-        return
-      }
-
-      const mapped: Venue[] = (data || []).map((v) => ({
-        id: v.id,
-        organizationId: v.organization_id,
-        name: v.name,
-        address: v.address,
-      }))
-      setVenues(mapped)
-      if (mapped.length > 0) {
-        setSelectedVenueId((prev) => prev ?? mapped[0].id)
-      } else {
-        setLoading(false)
-      }
-    }
-
-    loadInitialVenue()
-  }, [venueId, isStaffOrAdmin])
-
-  // 2. For Staff/Admin: load parents/whānau enrolled at the selected venue
-  useEffect(() => {
-    if (!isStaffOrAdmin || !selectedVenueId) return
-
-    async function loadVenueWhanau() {
-      const { data: childrenData } = await supabase
-        .from('children')
-        .select('parent_id')
-        .eq('venue_id', selectedVenueId)
-
-      const parentIds = Array.from(
-        new Set((childrenData || []).map((c) => c.parent_id)),
-      )
-
-      if (parentIds.length === 0) {
-        setWhanauList([])
-        setSelectedFamilyId('')
-        setPosts([])
-        setLoading(false)
-        return
-      }
-
-      const { data: parentProfiles } = await supabase
-        .from('profiles')
-        .select('id, name')
-        .in('id', parentIds)
-        .order('name')
-
-      const options: WhanauOption[] = parentProfiles || []
-      setWhanauList(options)
-
-      if (options.length > 0) {
-        setSelectedFamilyId((prev) =>
-          options.some((o) => o.id === prev) ? prev : options[0].id,
-        )
-      } else {
-        setSelectedFamilyId('')
-        setLoading(false)
-      }
-    }
-
-    loadVenueWhanau()
-  }, [isStaffOrAdmin, selectedVenueId])
-
-  // 3. Load private-feed posts for the active family thread
-  useEffect(() => {
-    if (!selectedVenueId) return
-    if (isStaffOrAdmin && !selectedFamilyId) return
-
-    async function loadPrivatePosts() {
-      setLoading(true)
-      setError(null)
-
-      let query = supabase
+    async function loadPrivateFeed() {
+      const feedQuery = supabase
         .from('posts')
-        .select(
-          'id, author_id, venue_id, type, target_family_id, title, content, image_url, created_at, profiles!posts_author_id_fkey(name)',
-        )
-        .eq('venue_id', selectedVenueId)
+        .select('*, profiles:author_id(name)')
         .eq('type', 'private-feed')
         .order('created_at', { ascending: false })
 
-      if (isStaffOrAdmin) {
-        query = query.eq('target_family_id', selectedFamilyId)
-      }
+      const { data: postData, error: postErr } = isStaffOrAdmin
+        ? await feedQuery
+        : await feedQuery.eq('target_family_id', profile.id)
 
-      const { data, error: postsErr } = await query
+      if (cancelled) return
 
-      if (postsErr) {
-        setError(postsErr.message)
+      if (postErr) {
+        setError(postErr.message)
         setLoading(false)
         return
       }
 
-      const mapped: Post[] = (data || []).map((p) => {
-        const author = Array.isArray(p.profiles) ? p.profiles[0] : p.profiles
-        return {
-          id: p.id,
-          authorId: p.author_id,
-          venueId: p.venue_id,
-          type: 'private-feed',
-          targetFamilyId: p.target_family_id,
-          title: p.title,
-          content: p.content,
-          imageUrl: p.image_url,
-          createdAt: p.created_at,
-          authorName: author?.name ?? 'Member',
-        }
-      })
+      const rows = (postData ?? []) as PostRow[]
+      setPosts(
+        rows.map((r) => ({
+          id: r.id,
+          authorId: r.author_id,
+          venueId: r.venue_id,
+          type: r.type,
+          targetFamilyId: r.target_family_id,
+          title: r.title,
+          content: r.content,
+          imageUrl: r.image_url,
+          createdAt: r.created_at,
+          authorName: r.profiles?.name ?? 'Kaimahi',
+        })),
+      )
 
-      setPosts(mapped)
+      if (isStaffOrAdmin) {
+        const { data: parentRows } = await supabase
+          .from('profiles')
+          .select('id, name')
+          .eq('organization_id', profile.organizationId)
+          .eq('role', 'parent')
+          .order('name')
+
+        if (!cancelled && parentRows) {
+          const list = parentRows as ParentOption[]
+          setParents(list)
+          if (list.length > 0) {
+            setTargetFamilyId((prev) => prev || list[0].id)
+          }
+        }
+      }
+
+      setError(null)
       setLoading(false)
     }
 
-    loadPrivatePosts()
-  }, [selectedVenueId, isStaffOrAdmin, selectedFamilyId])
+    void loadPrivateFeed()
 
-  const resetForm = () => {
-    setTitle('')
-    setContent('')
-    setPhotoFile(null)
-    setEditingPostId(null)
-    setFormError(null)
-  }
+    return () => {
+      cancelled = true
+    }
+  }, [isStaffOrAdmin, profile.id, profile.organizationId])
 
-  const handleSavePost = async (e: React.FormEvent) => {
+  async function handleSendPrivateNote(e: React.FormEvent) {
     e.preventDefault()
-    if (!selectedVenueId) return
-    setFormError(null)
-
-    if (isStaffOrAdmin && !selectedFamilyId) {
-      setFormError('Please select a parent/whānau first.')
-      return
-    }
-
-    if (!title.trim() || !content.trim()) {
-      setFormError('Please enter both a subject/title and message.')
-      return
-    }
+    if (!title.trim() || !content.trim()) return
 
     setSubmitting(true)
+    setError(null)
 
-    if (editingPostId !== null) {
-      const { data, error: updateErr } = await supabase
-        .from('posts')
-        .update({
-          title: title.trim(),
-          content: content.trim(),
-        })
-        .eq('id', editingPostId)
-        .eq('author_id', profile.id)
-        .select(
-          'id, author_id, venue_id, type, target_family_id, title, content, image_url, created_at, profiles!posts_author_id_fkey(name)',
-        )
-        .single()
-
-      if (updateErr) {
-        setFormError(updateErr.message)
-      } else if (data) {
-        const author = Array.isArray(data.profiles)
-          ? data.profiles[0]
-          : data.profiles
-        setPosts((prev) =>
-          prev.map((item) =>
-            item.id === editingPostId
-              ? {
-                  ...item,
-                  title: data.title,
-                  content: data.content,
-                  authorName: author?.name ?? item.authorName,
-                }
-              : item,
-          ),
-        )
-        resetForm()
-      }
-      setSubmitting(false)
-      return
-    }
-
-    let uploadedImageUrl: string | null = null
-    if (photoFile) {
-      const ext = photoFile.name.split('.').pop() || 'jpg'
-      const filePath = `private-feed/venue-${selectedVenueId}/${profile.id}-${Date.now()}.${ext}`
-
-      const { error: uploadErr } = await supabase.storage
-        .from('posts-photos')
-        .upload(filePath, photoFile)
-
-      if (uploadErr) {
-        setFormError(`Photo upload failed: ${uploadErr.message}`)
-        setSubmitting(false)
-        return
-      }
-
-      const { data: urlData } = supabase.storage
-        .from('posts-photos')
-        .getPublicUrl(filePath)
-      uploadedImageUrl = urlData.publicUrl
-    }
-
-    const resolvedTargetFamilyId = isStaffOrAdmin
-      ? selectedFamilyId
-      : profile.id
-
-    const { data, error: insertErr } = await supabase
+    const { data, error: insErr } = await supabase
       .from('posts')
       .insert({
         author_id: profile.id,
-        venue_id: selectedVenueId,
+        venue_id: 1,
         type: 'private-feed',
-        target_family_id: resolvedTargetFamilyId,
+        target_family_id: isStaffOrAdmin ? targetFamilyId || null : profile.id,
         title: title.trim(),
         content: content.trim(),
-        image_url: uploadedImageUrl,
+        image_url: null,
       })
-      .select(
-        'id, author_id, venue_id, type, target_family_id, title, content, image_url, created_at, profiles!posts_author_id_fkey(name)',
-      )
+      .select('*, profiles:author_id(name)')
       .single()
 
-    if (insertErr) {
-      setFormError(insertErr.message)
+    if (insErr) {
+      setError(insErr.message)
     } else if (data) {
-      const author = Array.isArray(data.profiles)
-        ? data.profiles[0]
-        : data.profiles
+      const row = data as PostRow
       setPosts((prev) => [
         {
-          id: data.id,
-          authorId: data.author_id,
-          venueId: data.venue_id,
-          type: 'private-feed',
-          targetFamilyId: data.target_family_id,
-          title: data.title,
-          content: data.content,
-          imageUrl: data.image_url,
-          createdAt: data.created_at,
-          authorName: author?.name ?? profile.name,
+          id: row.id,
+          authorId: row.author_id,
+          venueId: row.venue_id,
+          type: row.type,
+          targetFamilyId: row.target_family_id,
+          title: row.title,
+          content: row.content,
+          imageUrl: row.image_url,
+          createdAt: row.created_at,
+          authorName: row.profiles?.name ?? profile.name,
         },
         ...prev,
       ])
-      resetForm()
+      setTitle('')
+      setContent('')
+      setShowComposer(false)
     }
 
     setSubmitting(false)
   }
 
-  const startEditing = (post: Post) => {
-    setEditingPostId(post.id)
-    setTitle(post.title)
-    setContent(post.content)
-    setPhotoFile(null)
-    setFormError(null)
-  }
-
-  const handleDeletePost = async (postId: number) => {
-    const { error: delErr } = await supabase
-      .from('posts')
-      .delete()
-      .eq('id', postId)
-      .eq('author_id', profile.id)
-
-    if (!delErr) {
-      setPosts((prev) => prev.filter((p) => p.id !== postId))
-      if (editingPostId === postId) resetForm()
-    }
-  }
-
-  const activeWhanauName =
-    whanauList.find((w) => w.id === selectedFamilyId)?.name ?? 'Selected Whānau'
-
   return (
-    <section>
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: '1rem',
-          flexWrap: 'wrap',
-          marginBottom: '1rem',
-        }}
-      >
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5">
+      <div className="flex flex-col items-center justify-between gap-3 rounded-2xl border border-emerald-500/25 bg-forest-800/90 p-5 text-center shadow-lg sm:flex-row sm:text-left">
         <div>
-          <h2>
-            {isStaffOrAdmin
-              ? `Private Whānau Thread — ${activeWhanauName}`
-              : 'Your Whānau Private Feed'}
+          <h2 className="inline-flex items-center gap-2 text-2xl font-bold text-moss-300">
+            <HeartHandshake className="h-5 w-5 text-moss-400" />
+            Private Whānau Feed
           </h2>
-          <p
-            style={{
-              fontSize: '0.85rem',
-              color: '#4b5563',
-              marginTop: '0.2rem',
-            }}
-          >
-            {isStaffOrAdmin
-              ? 'Select a parent/whānau below to view and send private updates.'
-              : 'Private messages and updates between your whānau and venue staff.'}
+          <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-emerald-200/75 sm:text-sm">
+            <Lock className="h-3.5 w-3.5 text-moss-400" />
+            Direct, privacy-scoped updates for whānau and kaimahi.
           </p>
         </div>
 
-        {isStaffOrAdmin && (
-          <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
-            {!venueId && venues.length > 1 && selectedVenueId !== null && (
+        <button
+          type="button"
+          onClick={() => setShowComposer((prev) => !prev)}
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-moss-500 px-4 py-2.5 text-xs font-bold text-forest-950 shadow-sm transition hover:bg-moss-400"
+        >
+          <Plus className="h-4 w-4" />
+          {showComposer ? 'Close Note' : 'New Private Note'}
+        </button>
+      </div>
+
+      {showComposer && (
+        <form
+          onSubmit={handleSendPrivateNote}
+          className="space-y-3.5 rounded-2xl border border-moss-400/40 bg-forest-800/95 p-5 shadow-xl"
+        >
+          {isStaffOrAdmin && (
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-emerald-200">
+                Target Whānau
+              </label>
               <select
-                value={selectedVenueId}
-                onChange={(e) => setSelectedVenueId(Number(e.target.value))}
-                style={inputStyle}
+                value={targetFamilyId}
+                onChange={(e) => setTargetFamilyId(e.target.value)}
+                className="w-full rounded-xl border border-emerald-500/30 bg-forest-950/85 px-3.5 py-2 text-sm text-moss-200 focus:border-moss-400 focus:outline-none"
               >
-                {venues.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.name}
+                {parents.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
                   </option>
                 ))}
               </select>
-            )}
-
-            <select
-              value={selectedFamilyId}
-              onChange={(e) => {
-                setSelectedFamilyId(e.target.value)
-                resetForm()
-              }}
-              style={inputStyle}
-            >
-              {whanauList.length === 0 ? (
-                <option value="">No parents at this venue</option>
-              ) : (
-                whanauList.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    Whānau: {w.name}
-                  </option>
-                ))
-              )}
-            </select>
-          </div>
-        )}
-      </div>
-
-      {selectedVenueId !== null && (!isStaffOrAdmin || selectedFamilyId) && (
-        <form onSubmit={handleSavePost} style={cardStyle}>
-          <h4 style={{ marginBottom: '0.6rem' }}>
-            {editingPostId !== null
-              ? 'Edit Your Private Post'
-              : isStaffOrAdmin
-                ? `Message ${activeWhanauName}`
-                : 'Send a Private Note to Staff'}
-          </h4>
-
-          <input
-            type="text"
-            placeholder="Subject / title"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            style={{ ...inputStyle, width: '100%', marginBottom: '0.5rem' }}
-          />
-
-          <textarea
-            placeholder="Write a private message or update..."
-            rows={3}
-            value={content}
-            onChange={(e) => setContent(e.target.value)}
-            style={{
-              ...inputStyle,
-              width: '100%',
-              marginBottom: '0.5rem',
-              fontFamily: 'inherit',
-            }}
-          />
-
-          {editingPostId === null && (
-            <div style={{ marginBottom: '0.65rem' }}>
-              <label
-                style={{
-                  fontSize: '0.82rem',
-                  display: 'block',
-                  marginBottom: '0.25rem',
-                }}
-              >
-                Optional Photo:
-              </label>
-              <input
-                type="file"
-                accept="image/*"
-                onChange={(e) => setPhotoFile(e.target.files?.[0] ?? null)}
-              />
             </div>
           )}
 
-          {formError && (
-            <p
-              style={{
-                color: '#dc2626',
-                fontSize: '0.85rem',
-                marginBottom: '0.5rem',
-              }}
-            >
-              {formError}
-            </p>
-          )}
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-emerald-200">
+              Subject
+            </label>
+            <input
+              type="text"
+              required
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="e.g. Pick-up reminder or afternoon check-in"
+              className="w-full rounded-xl border border-emerald-500/30 bg-forest-950/85 px-3.5 py-2 text-sm text-moss-200 placeholder-emerald-400/40 focus:border-moss-400 focus:outline-none"
+            />
+          </div>
 
-          <div style={{ display: 'flex', gap: '0.5rem' }}>
-            <button type="submit" disabled={submitting} style={primaryBtnStyle}>
-              {submitting
-                ? 'Saving...'
-                : editingPostId !== null
-                  ? 'Save Changes'
-                  : 'Send Private Post'}
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-emerald-200">
+              Message
+            </label>
+            <textarea
+              required
+              rows={3}
+              value={content}
+              onChange={(e) => setContent(e.target.value)}
+              placeholder="Write your private update..."
+              className="w-full rounded-xl border border-emerald-500/30 bg-forest-950/85 px-3.5 py-2 text-sm text-moss-200 placeholder-emerald-400/40 focus:border-moss-400 focus:outline-none"
+            />
+          </div>
+
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              disabled={submitting}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-moss-500 px-4 py-2 text-xs font-bold text-forest-950 transition hover:bg-moss-400 disabled:opacity-60"
+            >
+              <Send className="h-3.5 w-3.5" />
+              {submitting ? 'Sending...' : 'Send Private Note'}
             </button>
-            {editingPostId !== null && (
-              <button
-                type="button"
-                onClick={resetForm}
-                style={secondaryBtnStyle}
-              >
-                Cancel
-              </button>
-            )}
           </div>
         </form>
       )}
 
-      {loading ? (
-        <p style={{ marginTop: '1rem' }}>Loading private feed...</p>
-      ) : error ? (
-        <p style={{ color: '#dc2626', marginTop: '1rem' }}>Error: {error}</p>
-      ) : posts.length === 0 ? (
-        <div style={{ ...cardStyle, marginTop: '1rem' }}>
-          <p style={{ color: '#4b5563' }}>
-            No private messages in this thread yet.
-          </p>
-        </div>
-      ) : (
-        <div style={{ display: 'grid', gap: '0.9rem', marginTop: '1rem' }}>
-          {posts.map((post) => {
-            const isOwnPost = post.authorId === profile.id
-
-            return (
-              <article key={post.id} style={cardStyle}>
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    gap: '0.5rem',
-                    marginBottom: '0.35rem',
-                  }}
-                >
-                  <h4>{post.title}</h4>
-                  {isOwnPost && (
-                    <div style={{ display: 'flex', gap: '0.4rem' }}>
-                      <button
-                        type="button"
-                        onClick={() => startEditing(post)}
-                        style={secondaryBtnStyle}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeletePost(post.id)}
-                        style={dangerBtnStyle}
-                      >
-                        Delete
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                <p style={{ whiteSpace: 'pre-wrap' }}>{post.content}</p>
-
-                {post.imageUrl && (
-                  <img
-                    src={post.imageUrl}
-                    alt={post.title}
-                    style={{
-                      marginTop: '0.75rem',
-                      maxWidth: '100%',
-                      maxHeight: '300px',
-                      borderRadius: '8px',
-                      objectFit: 'cover',
-                    }}
-                  />
-                )}
-
-                <p
-                  style={{
-                    fontSize: '0.78rem',
-                    color: '#6b7280',
-                    marginTop: '0.65rem',
-                  }}
-                >
-                  {post.authorName} ·{' '}
-                  {new Date(post.createdAt).toLocaleDateString('en-NZ')}
-                </p>
-              </article>
-            )
-          })}
+      {error && (
+        <div className="rounded-2xl border border-rose-400/35 bg-rose-950/65 p-4 text-center text-sm font-semibold text-rose-200">
+          {error}
         </div>
       )}
-    </section>
+
+      {loading ? (
+        <div className="rounded-2xl border border-emerald-500/20 bg-forest-800/75 p-6 text-center text-sm text-emerald-200/80">
+          Loading private feed...
+        </div>
+      ) : posts.length === 0 ? (
+        <div className="rounded-2xl border border-emerald-500/20 bg-forest-800/80 p-6 text-center text-sm text-emerald-200/80">
+          No private whānau notes yet.
+        </div>
+      ) : (
+        <div className="grid gap-4">
+          {posts.map((post) => (
+            <article
+              key={post.id}
+              className="rounded-2xl border border-emerald-500/25 bg-forest-800/85 p-5 shadow-md"
+            >
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-300/70">
+                <span className="font-semibold text-moss-300">
+                  {post.authorName}
+                </span>
+                <span>
+                  {new Date(post.createdAt).toLocaleDateString('en-NZ', {
+                    day: 'numeric',
+                    month: 'short',
+                  })}
+                </span>
+              </div>
+              <h3 className="text-lg font-bold text-moss-200">{post.title}</h3>
+              <p className="mt-1.5 text-sm leading-relaxed text-emerald-100/85">
+                {post.content}
+              </p>
+            </article>
+          ))}
+        </div>
+      )}
+    </div>
   )
-}
-
-const cardStyle: React.CSSProperties = {
-  padding: '1rem 1.25rem',
-  background: '#ffffff',
-  border: '1px solid #e5e7eb',
-  borderRadius: '8px',
-  boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
-}
-
-const inputStyle: React.CSSProperties = {
-  padding: '0.5rem 0.65rem',
-  borderRadius: '6px',
-  border: '1px solid #d1d5db',
-  fontSize: '0.9rem',
-}
-
-const primaryBtnStyle: React.CSSProperties = {
-  padding: '0.45rem 0.9rem',
-  background: '#2c5e43',
-  color: '#ffffff',
-  border: 'none',
-  borderRadius: '6px',
-  fontWeight: 'bold',
-  fontSize: '0.82rem',
-  cursor: 'pointer',
-}
-
-const secondaryBtnStyle: React.CSSProperties = {
-  padding: '0.4rem 0.75rem',
-  background: '#f3f4f6',
-  color: '#374151',
-  border: '1px solid #d1d5db',
-  borderRadius: '6px',
-  fontSize: '0.8rem',
-  cursor: 'pointer',
-}
-
-const dangerBtnStyle: React.CSSProperties = {
-  padding: '0.4rem 0.75rem',
-  background: '#fee2e2',
-  color: '#b91c1c',
-  border: '1px solid #fca5a5',
-  borderRadius: '6px',
-  fontWeight: 'bold',
-  fontSize: '0.8rem',
-  cursor: 'pointer',
 }

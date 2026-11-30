@@ -1,32 +1,64 @@
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap');
 @import 'tailwindcss';
 
-@layer base {
-  :root {
-    --kintree-green: #2c5e43;
-    --kintree-green-dark: #1f4531;
-    --kintree-surface: #fafaf9;
-  }
+@theme {
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-display: 'Space Grotesk', 'Plus Jakarta Sans', system-ui, sans-serif;
 
+  --color-forest-950: #050f0a;
+  --color-forest-900: #091a12;
+  --color-forest-800: #0f291d;
+  --color-forest-700: #163b2a;
+  --color-moss-500: #22c55e;
+  --color-moss-400: #4ade80;
+  --color-moss-300: #86efac;
+  --color-moss-200: #bbf7d0;
+  --color-earth-400: #c68b59;
+}
+
+@keyframes kintreeRingPulse {
+  0%,
+  100% {
+    box-shadow:
+      0 0 18px rgba(74, 222, 128, 0.28),
+      0 0 38px rgba(34, 197, 94, 0.16),
+      inset 0 0 14px rgba(74, 222, 128, 0.14);
+  }
+  50% {
+    box-shadow:
+      0 0 26px rgba(74, 222, 128, 0.52),
+      0 0 54px rgba(34, 197, 94, 0.28),
+      inset 0 0 20px rgba(74, 222, 128, 0.24);
+  }
+}
+
+.logo-glow-ring {
+  animation: kintreeRingPulse 3.4s ease-in-out infinite;
+}
+
+@layer base {
   html,
   body {
     margin: 0;
     padding: 0;
-    background-color: #fafaf9;
-    color: #1c1917;
-    font-family:
-      system-ui,
-      -apple-system,
-      BlinkMacSystemFont,
-      'Segoe UI',
-      Roboto,
-      sans-serif;
+    min-height: 100svh;
+    background-color: var(--color-forest-950);
+    color: var(--color-moss-200);
+    font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    color: var(--color-moss-300);
   }
 
   #root {
     min-height: 100svh;
     width: 100%;
-    text-align: left;
   }
 }
