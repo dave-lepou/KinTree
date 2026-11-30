@@ -60,6 +60,8 @@ export default function App() {
     await supabase.auth.signOut()
   }
 
+  const isStaffOrAdmin = profile?.role === 'staff' || profile?.role === 'admin'
+
   return (
     <div style={{ maxWidth: '800px', margin: '0 auto', padding: '2rem' }}>
       <header
@@ -96,7 +98,14 @@ export default function App() {
 
       {session && profile && (
         <header>
-          <nav style={{ display: 'flex', gap: '0.5rem', marginBottom: '2rem' }}>
+          <nav
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: '0.5rem',
+              marginBottom: '2rem',
+            }}
+          >
             <Link to="/" style={navButtonStyle}>
               Dashboard
             </Link>
@@ -106,6 +115,11 @@ export default function App() {
             <Link to="/private-feed" style={navButtonStyle}>
               Private Feed
             </Link>
+            {isStaffOrAdmin && (
+              <Link to="/staff-zone" style={navButtonStyle}>
+                Staff Zone
+              </Link>
+            )}
             {profile.role === 'admin' && (
               <Link to="/admin" style={navButtonStyle}>
                 Admin

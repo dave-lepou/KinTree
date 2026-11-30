@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useOutletContext } from 'react-router'
 import { supabase } from '../utils/supabaseClient'
-import type { Child, UserProfile, Venue } from '../models/database'
+import type { Child, UserProfile, UserRole, Venue } from '../models/database'
 
 interface OutletContextType {
   profile: UserProfile
@@ -11,10 +11,14 @@ export default function AdminManage() {
   const { profile } = useOutletContext<OutletContextType>()
 
   const [venues, setVenues] = useState<Venue[]>([])
-  const [parents, setParents] = useState<UserProfile[]>([])
+  const [members, setMembers] = useState<UserProfile[]>([])
+  const [staffVenueMap, setStaffVenueMap] = useState<Record<string, number[]>>(
+    {},
+  )
   const [children, setChildren] = useState<Child[]>([])
   const [inviteCode, setInviteCode] = useState<string>('')
   const [savingCode, setSavingCode] = useState(false)
+  const [updatingRoleId, setUpdatingRoleId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [successMsg, setSuccessMsg] = useState<string | null>(null)
@@ -40,33 +44,30 @@ export default function AdminManage() {
   const [venueAddress, setVenueAddress] = useState('')
   const [submittingVenue, setSubmittingVenue] = useState(false)
 
-  useEffect(() => {
-    fetchAdminData()
-  }, [profile.organizationId])
-
-  async function fetchAdminData() {
+  const fetchAdminData = useCallback(async () => {
     setLoading(true)
     setError(null)
 
-    const [orgRes, venuesRes, profilesRes, childrenRes] = await Promise.all([
-      supabase
-        .from('organizations')
-        .select('invite_code')
-        .eq('id', profile.organizationId)
-        .single(),
-      supabase
-        .from('venues')
-        .select('*')
-        .eq('organization_id', profile.organizationId)
-        .order('name'),
-      supabase
-        .from('profiles')
-        .select('*')
-        .eq('organization_id', profile.organizationId)
-        .eq('role', 'parent')
-        .order('name'),
-      supabase.from('children').select('*').order('name'),
-    ])
+    const [orgRes, venuesRes, profilesRes, childrenRes, staffVenuesRes] =
+      await Promise.all([
+        supabase
+          .from('organizations')
+          .select('invite_code')
+          .eq('id', profile.organizationId)
+          .single(),
+        supabase
+          .from('venues')
+          .select('*')
+          .eq('organization_id', profile.organizationId)
+          .order('name'),
+        supabase
+          .from('profiles')
+          .select('*')
+          .eq('organization_id', profile.organizationId)
+          .order('name'),
+        supabase.from('children').select('*').order('name'),
+        supabase.from('staff_venues').select('profile_id, venue_id'),
+      ])
 
     if (orgRes.data?.invite_code) {
       setInviteCode(orgRes.data.invite_code)
@@ -82,22 +83,33 @@ export default function AdminManage() {
         address: v.address,
       }))
       setVenues(mappedVenues)
-      if (mappedVenues.length > 0 && selectedVenueId === '') {
-        setSelectedVenueId(mappedVenues[0].id)
+      if (mappedVenues.length > 0) {
+        setSelectedVenueId((prev) => (prev === '' ? mappedVenues[0].id : prev))
       }
     }
 
     if (profilesRes.error) {
-      setError(`Parents error: ${profilesRes.error.message}`)
+      setError(`Members error: ${profilesRes.error.message}`)
     } else if (profilesRes.data) {
-      const mappedParents: UserProfile[] = profilesRes.data.map((p) => ({
+      const mappedMembers: UserProfile[] = profilesRes.data.map((p) => ({
         id: p.id,
         organizationId: p.organization_id,
         role: p.role,
         name: p.name,
         email: p.email,
       }))
-      setParents(mappedParents)
+      setMembers(mappedMembers)
+    }
+
+    if (!staffVenuesRes.error && staffVenuesRes.data) {
+      const nextMap: Record<string, number[]> = {}
+      staffVenuesRes.data.forEach(
+        (row: { profile_id: string; venue_id: number }) => {
+          if (!nextMap[row.profile_id]) nextMap[row.profile_id] = []
+          nextMap[row.profile_id].push(row.venue_id)
+        },
+      )
+      setStaffVenueMap(nextMap)
     }
 
     if (childrenRes.error) {
@@ -117,6 +129,76 @@ export default function AdminManage() {
     }
 
     setLoading(false)
+  }, [profile.organizationId])
+
+  useEffect(() => {
+    void fetchAdminData()
+  }, [fetchAdminData])
+
+  async function handleRoleChange(member: UserProfile, newRole: UserRole) {
+    if (member.id === profile.id) return
+
+    setUpdatingRoleId(member.id)
+    setError(null)
+    setSuccessMsg(null)
+
+    const { error: roleError } = await supabase
+      .from('profiles')
+      .update({ role: newRole })
+      .eq('id', member.id)
+
+    if (roleError) {
+      setError(`Failed to update role for ${member.name}: ${roleError.message}`)
+    } else {
+      setSuccessMsg(`${member.name}'s role is now ${newRole.toUpperCase()}.`)
+      setMembers((prev) =>
+        prev.map((m) => (m.id === member.id ? { ...m, role: newRole } : m)),
+      )
+    }
+
+    setUpdatingRoleId(null)
+  }
+
+  async function handleToggleStaffVenue(memberId: string, venueId: number) {
+    setError(null)
+    setSuccessMsg(null)
+
+    const currentIds = staffVenueMap[memberId] || []
+    const isAssigned = currentIds.includes(venueId)
+
+    if (isAssigned) {
+      const { error: delErr } = await supabase
+        .from('staff_venues')
+        .delete()
+        .eq('profile_id', memberId)
+        .eq('venue_id', venueId)
+
+      if (delErr) {
+        setError(`Could not remove venue assignment: ${delErr.message}`)
+        return
+      }
+
+      setStaffVenueMap((prev) => ({
+        ...prev,
+        [memberId]: (prev[memberId] || []).filter((id) => id !== venueId),
+      }))
+      setSuccessMsg('Updated staff site assignment.')
+    } else {
+      const { error: insErr } = await supabase
+        .from('staff_venues')
+        .insert({ profile_id: memberId, venue_id: venueId })
+
+      if (insErr) {
+        setError(`Could not assign venue: ${insErr.message}`)
+        return
+      }
+
+      setStaffVenueMap((prev) => ({
+        ...prev,
+        [memberId]: [...(prev[memberId] || []), venueId],
+      }))
+      setSuccessMsg('Assigned staff member to site.')
+    }
   }
 
   async function handleUpdateInviteCode(e: React.FormEvent) {
@@ -283,6 +365,8 @@ export default function AdminManage() {
     return <p>Loading administration tools...</p>
   }
 
+  const parents = members.filter((m) => m.role === 'parent')
+  const staffMembers = members.filter((m) => m.role === 'staff')
   const pendingChildren = children.filter((c) => c.status === 'pending')
   const activeChildren = children.filter((c) => c.status !== 'pending')
 
@@ -291,7 +375,8 @@ export default function AdminManage() {
       <div>
         <h2>Admin Management 🛠️</h2>
         <p style={{ color: '#555' }}>
-          Approve whānau enrolments, link accounts, and manage venues for{' '}
+          Approve whānau enrolments, manage kaimahi roles &amp; site
+          assignments, and configure venues for{' '}
           <strong>{profile.organizations?.name}</strong>.
         </p>
       </div>
@@ -316,7 +401,7 @@ export default function AdminManage() {
           >
             {pendingChildren.map((child) => {
               const venue = venues.find((v) => v.id === child.venueId)
-              const parent = parents.find((p) => p.id === child.parentId)
+              const parent = members.find((m) => m.id === child.parentId)
 
               return (
                 <div
@@ -419,7 +504,142 @@ export default function AdminManage() {
         </form>
       </section>
 
-      {/* SECTION 2: ENROL A TAMAITI DIRECTLY */}
+      {/* SECTION 2: TEAM & WHĀNAU ROLES */}
+      <section style={cardStyle}>
+        <h3 style={{ marginTop: 0 }}>
+          Team &amp; Whānau Members ({members.length})
+        </h3>
+        <p style={{ fontSize: '0.88rem', color: '#555', marginTop: 0 }}>
+          Assign <strong>Staff</strong> (kaimahi) or <strong>Admin</strong>{' '}
+          roles. Staff have restricted shift access to assigned rolls,
+          allergies, and the Staff Zone.
+        </p>
+
+        <div
+          style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}
+        >
+          {members.map((member) => {
+            const isSelf = member.id === profile.id
+            const isUpdating = updatingRoleId === member.id
+
+            return (
+              <div
+                key={member.id}
+                style={{
+                  ...listItemStyle,
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: '0.75rem',
+                }}
+              >
+                <div>
+                  <strong>{member.name}</strong>{' '}
+                  {isSelf && (
+                    <span style={{ fontSize: '0.8rem', color: '#2c5e43' }}>
+                      (You)
+                    </span>
+                  )}
+                  <p
+                    style={{
+                      margin: '0.15rem 0 0',
+                      fontSize: '0.85rem',
+                      color: '#555',
+                    }}
+                  >
+                    {member.email}
+                  </p>
+                </div>
+
+                <select
+                  disabled={isSelf || isUpdating}
+                  value={member.role}
+                  onChange={(e) =>
+                    handleRoleChange(member, e.target.value as UserRole)
+                  }
+                  style={{
+                    padding: '0.4rem 0.65rem',
+                    borderRadius: '4px',
+                    border: '1px solid #9ca3af',
+                    fontWeight: 'bold',
+                    background: isSelf ? '#e5e7eb' : '#ffffff',
+                    cursor: isSelf ? 'not-allowed' : 'pointer',
+                  }}
+                >
+                  <option value="parent">Parent / Whānau</option>
+                  <option value="staff">Staff / Kaimahi</option>
+                  <option value="admin">Admin</option>
+                </select>
+              </div>
+            )
+          })}
+        </div>
+      </section>
+
+      {/* SECTION 2B: STAFF SITE ASSIGNMENTS */}
+      <section style={cardStyle}>
+        <h3 style={{ marginTop: 0 }}>Staff Site Assignments 📍</h3>
+        <p style={{ fontSize: '0.88rem', color: '#555', marginTop: 0 }}>
+          Choose which sites each kaimahi can view and run roll calls for.
+          Admins automatically have access to all venues.
+        </p>
+
+        {staffMembers.length === 0 ? (
+          <p style={{ color: '#6b7280', fontSize: '0.9rem' }}>
+            No staff members yet. Promote a member to Staff above to assign
+            venues.
+          </p>
+        ) : (
+          <div
+            style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}
+          >
+            {staffMembers.map((staffMember) => {
+              const assignedIds = staffVenueMap[staffMember.id] || []
+              return (
+                <div key={staffMember.id} style={listItemStyle}>
+                  <div style={{ marginBottom: '0.5rem' }}>
+                    <strong>{staffMember.name}</strong>{' '}
+                    <span style={{ fontSize: '0.85rem', color: '#555' }}>
+                      ({staffMember.email})
+                    </span>
+                  </div>
+                  <div
+                    style={{ display: 'flex', flexWrap: 'wrap', gap: '0.9rem' }}
+                  >
+                    {venues.map((venue) => {
+                      const checked = assignedIds.includes(venue.id)
+                      return (
+                        <label
+                          key={venue.id}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '0.4rem',
+                            fontSize: '0.9rem',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() =>
+                              handleToggleStaffVenue(staffMember.id, venue.id)
+                            }
+                          />
+                          {venue.name}
+                        </label>
+                      )
+                    })}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* SECTION 3: ENROL A TAMAITI DIRECTLY */}
       <section style={cardStyle}>
         <h3 style={{ marginTop: 0 }}>Enrol New Tamaiti (Direct)</h3>
         <form
@@ -505,7 +725,7 @@ export default function AdminManage() {
         </form>
       </section>
 
-      {/* SECTION 3: ACTIVE ENROLLED TAMARIKI */}
+      {/* SECTION 4: ACTIVE ENROLLED TAMARIKI */}
       <section style={cardStyle}>
         <h3 style={{ marginTop: 0 }}>
           Active Enrolled Tamariki ({activeChildren.length})
@@ -519,7 +739,7 @@ export default function AdminManage() {
           >
             {activeChildren.map((child) => {
               const venue = venues.find((v) => v.id === child.venueId)
-              const parent = parents.find((p) => p.id === child.parentId)
+              const parent = members.find((m) => m.id === child.parentId)
               const isEditing = editingChildId === child.id
 
               return (
@@ -663,7 +883,7 @@ export default function AdminManage() {
         )}
       </section>
 
-      {/* SECTION 4: MANAGE VENUES */}
+      {/* SECTION 5: MANAGE VENUES */}
       <section style={cardStyle}>
         <h3 style={{ marginTop: 0 }}>Venues ({venues.length})</h3>
         <ul style={{ paddingLeft: '1.2rem', marginBottom: '1.25rem' }}>

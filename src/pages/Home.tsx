@@ -15,28 +15,67 @@ export default function Home() {
   useEffect(() => {
     if (!isStaffOrAdmin) return
 
-    async function fetchVenues() {
-      const { data, error } = await supabase
-        .from('venues')
-        .select('id, organization_id, name, address')
-        .order('name')
+    let cancelled = false
 
-      if (error) {
-        setError(error.message)
-      } else if (data) {
-        const mappedVenues: Venue[] = data.map((v) => ({
-          id: v.id,
-          organizationId: v.organization_id,
-          name: v.name,
-          address: v.address,
-        }))
-        setVenues(mappedVenues)
+    async function fetchVenues() {
+      setError(null)
+
+      if (profile.role === 'admin') {
+        const { data, error } = await supabase
+          .from('venues')
+          .select('id, organization_id, name, address')
+          .eq('organization_id', profile.organizationId)
+          .order('name')
+
+        if (cancelled) return
+
+        if (error) {
+          setError(error.message)
+        } else if (data) {
+          const mappedVenues: Venue[] = data.map((v) => ({
+            id: v.id,
+            organizationId: v.organization_id,
+            name: v.name,
+            address: v.address,
+          }))
+          setVenues(mappedVenues)
+        }
+      } else {
+        const { data, error } = await supabase
+          .from('staff_venues')
+          .select('venue_id, venues(id, organization_id, name, address)')
+          .eq('profile_id', profile.id)
+
+        if (cancelled) return
+
+        if (error) {
+          setError(error.message)
+        } else if (data) {
+          const mappedVenues: Venue[] = data
+            .map((row: any) =>
+              Array.isArray(row.venues) ? row.venues[0] : row.venues,
+            )
+            .filter(Boolean)
+            .map((v: any) => ({
+              id: v.id,
+              organizationId: v.organization_id,
+              name: v.name,
+              address: v.address,
+            }))
+            .sort((a: Venue, b: Venue) => a.name.localeCompare(b.name))
+          setVenues(mappedVenues)
+        }
       }
+
       setLoading(false)
     }
 
-    fetchVenues()
-  }, [isStaffOrAdmin])
+    void fetchVenues()
+
+    return () => {
+      cancelled = true
+    }
+  }, [isStaffOrAdmin, profile.id, profile.organizationId, profile.role])
 
   return (
     <div>
@@ -56,7 +95,7 @@ export default function Home() {
           <h3 style={{ marginBottom: '0.75rem' }}>
             {profile.role === 'admin'
               ? 'Admin Overview — Your Venues'
-              : 'Staff Shift Overview — Venues'}
+              : 'Staff Shift Overview — Assigned Venues'}
           </h3>
 
           {loading ? (
@@ -64,7 +103,11 @@ export default function Home() {
           ) : error ? (
             <p style={{ color: '#dc2626' }}>Error loading venues: {error}</p>
           ) : venues.length === 0 ? (
-            <p>No venues found for your organization yet.</p>
+            <p>
+              {profile.role === 'staff'
+                ? 'No sites have been assigned to your staff account yet. Ask an admin to assign your venue.'
+                : 'No venues found for your organization yet.'}
+            </p>
           ) : (
             <div style={{ display: 'grid', gap: '1rem' }}>
               {venues.map((venue) => (
