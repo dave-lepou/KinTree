@@ -10,6 +10,7 @@ import KidzZone from './pages/KidzZone'
 import PrivateFeed from './components/PrivateFeed'
 import AdminManage from './pages/AdminManage'
 import StaffZone from './pages/StaffZone'
+import ProfilePage from './pages/ProfilePage'
 
 const routes = createRoutesFromElements(
   <Route path="/" element={<App />}>
@@ -19,6 +20,7 @@ const routes = createRoutesFromElements(
     <Route path="/private-feed" element={<PrivateFeed />} />
     <Route path="/staff-zone" element={<StaffZone />} />
     <Route path="/admin" element={<AdminManage />} />
+    <Route path="/profile" element={<ProfilePage />} />
   </Route>,
 )
 

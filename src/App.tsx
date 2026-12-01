@@ -7,6 +7,7 @@ import {
   HeartHandshake,
   Users,
   ShieldCheck,
+  UserCircle,
   LogOut,
 } from 'lucide-react'
 import { supabase } from './utils/supabaseClient'
@@ -54,6 +55,11 @@ export default function App() {
           role: data.role,
           name: data.name,
           email: data.email,
+          avatarUrl: data.avatar_url,
+          phone: data.phone,
+          address: data.address,
+          altContacts: data.alt_contacts,
+          bio: data.bio,
           organizations: data.organizations,
         })
       }
@@ -90,6 +96,12 @@ export default function App() {
       label: 'Staff Zone',
       icon: Users,
       show: Boolean(isStaffOrAdmin),
+    },
+    {
+      to: '/profile',
+      label: 'My Profile',
+      icon: UserCircle,
+      show: true,
     },
     {
       to: '/admin',
@@ -132,7 +144,23 @@ export default function App() {
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-3 sm:justify-end">
-            <div className="flex items-center gap-2">
+            <Link
+              to="/profile"
+              className="flex items-center gap-2.5 rounded-xl border border-transparent px-2 py-1 transition hover:border-emerald-500/30 hover:bg-forest-900/60"
+            >
+              {profile?.avatarUrl ? (
+                <img
+                  src={profile.avatarUrl}
+                  alt={profile.name}
+                  className="h-9 w-9 shrink-0 rounded-full border border-moss-400/70 object-cover"
+                />
+              ) : (
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-emerald-500/35 bg-forest-950 text-xs font-bold text-moss-300">
+                  {(profile?.name || session.user.email || 'U')
+                    .charAt(0)
+                    .toUpperCase()}
+                </div>
+              )}
               <span className="text-sm font-semibold text-moss-200">
                 {profile?.name || session.user.email}
               </span>
@@ -141,7 +169,7 @@ export default function App() {
                   {profile.role}
                 </span>
               )}
-            </div>
+            </Link>
             <button
               type="button"
               onClick={handleLogout}

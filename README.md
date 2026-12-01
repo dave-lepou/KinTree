@@ -14,19 +14,21 @@ Kintree is a multi-tenant after-school childcare and community management web ap
 If you are opening this codebase for the first time, here is how the main files connect:
 
 1. **`src/main.tsx` (The Starting Point):** Mounts the React app to the browser and wraps everything in `<RouterProvider>` so navigation works across the app.
-2. **`src/router.tsx` (The Traffic Controller):** Maps URL paths (like `/`) to the components that should render on screen.
-3. **`src/utils/supabaseClient.ts` (The Database Bridge):** Reads your Supabase keys from `.env` and creates a reusable `supabase` client so any component can talk to the database or check login status.
-4. **`src/App.tsx` (The Main Shell & Session Tracker):** Acts as the persistent page layout. It checks if a user is currently logged in (`getSession`) and listens for login/logout changes (`onAuthStateChange`).
-5. **`src/components/Login.tsx` (Authentication):** Handles email and password sign-in using `supabase.auth.signInWithPassword`.
-6. **`src/models/database.ts` (Data Shapes & Types):** Defines TypeScript interfaces (`UserProfile`, `Organization`, `UserRole`) so the frontend knows the exact shape of data returned from Supabase.
-7. **`src/hooks/useUserProfile.ts` (Profile Context Hook):** Provides a clean `useUserProfile()` hook so child routes inside `<Outlet />` can read the logged-in user's profile and role.
-8. **`src/pages/Home.tsx` (Role-Based Dashboard):** Renders tailored views based on user role (`admin`/`staff` vs. `parent`) and fetches organization-scoped venues.
-9. **`supabase/rls_policies.sql` (Database Security):** PostgreSQL Row Level Security policies ensuring users can only read and modify records belonging to their own organization.
-10. **`src/pages/VenueRoster.tsx` (Daily Roll Call & Roster):** Displays enrolled children at a selected venue (including medical and dietary alerts) and lets staff/admins record daily attendance (`present`, `absent`, `picked-up`).
-11. **`src/components/ParentDashboard.tsx` (Whānau Portal):** Displays a logged-in parent's enrolled children, venue details, medical/dietary info on file, and live daily attendance status.
-12. **`src/pages/KidzZone.tsx` & `src/components/PrivateFeed.tsx` (Community & Whānau Spaces):** Provides kid-friendly activities/content and family-scoped photo/feed posts backed by public Supabase Storage serving (`posts-photos`).
-13. **`src/pages/StaffZone.tsx` (Internal Kaimahi & Admin Hub):** Provides pinned staff announcements and internal team messaging restricted to `staff` and `admin` users.
-14. **`src/pages/AdminManage.tsx` (Admin Governance):** Allows administrators to manage organization invite codes, approve or decline whānau enrolment requests, enrol/edit tamariki, manage venues, assign member roles (`parent`, `staff`, `admin`), and allocate staff to specific sites (`staff_venues`).
+2. **`src/router.tsx` (The Traffic Controller):** Maps URL paths (like `/`, `/profile`, `/venues/:venueId`, `/admin`) to the components that should render on screen.
+3. **`src/utils/supabaseClient.ts` (The Database Bridge):** Reads your Supabase keys from `.env` and creates a reusable `supabase` client so any component can talk to the database, auth, or storage buckets.
+4. **`src/App.tsx` (The Main Shell & Session Tracker):** Acts as the persistent page layout. It checks active sessions (`getSession`), listens for auth changes (`onAuthStateChange`), hydrates the user's profile and avatar in the header, and renders role-gated navigation including **My Profile**.
+5. **`src/components/Login.tsx` (Authentication & Role-Scoped Sign-Up):** Handles sign-in (`signInWithPassword`) and invite-code registration (`signUp`) with mandatory profile photo uploads and role-specific onboarding fields for Whānau/Parents and Kaimahi/Staff.
+6. **`src/models/database.ts` (Data Shapes & Types):** Defines TypeScript interfaces (`UserProfile`, `Organization`, `UserRole`, `Child`, `AttendanceRecord`, `Venue`) so the frontend knows the exact shape of data returned from Supabase.
+7. **`src/hooks/useUserProfile.ts` (Profile Context Hook):** Provides a clean `useUserProfile()` hook so child routes inside `<Outlet />` can read the logged-in user's profile, avatar, and role.
+8. **`src/pages/Home.tsx` (Role-Based Dashboard):** Renders tailored views based on user role (`admin`/`staff` vs. `parent`) and fetches organization- or site-scoped venues.
+9. **`supabase/rls_policies.sql` (Database Security):** PostgreSQL Row Level Security and Storage bucket policies ensuring multi-tenant isolation, child safety, and role-scoped access across `profiles`, `children`, `attendance`, `venues`, and `profile-photos`.
+10. **`src/pages/VenueRoster.tsx` (Daily Roll Call & Roster):** Displays enrolled children at a selected venue with circular photo avatars plus medical and dietary alerts, and lets staff/admins record daily attendance (`present`, `absent`, `picked-up`).
+11. **`src/components/ParentDashboard.tsx` (Whānau Portal):** Displays a logged-in parent's enrolled tamariki with circular photo avatars, direct child photo upload/update controls, a mandatory-photo tamaiti enrolment request form, venue details, medical/dietary notes, and live daily attendance status.
+12. **`src/pages/ProfilePage.tsx` (Role-Scoped Profiles & Kaimahi Directory):** Lets users manage their mandatory profile photo and role-specific contact details (keeping staff phone numbers private while giving parents a kaimahi & leadership directory with photos and bios).
+13. **`src/pages/KidzZone.tsx` & `src/components/PrivateFeed.tsx` (Community & Whānau Spaces):** Provides kid-friendly activities/content and family-scoped photo/feed posts backed by public Supabase Storage serving (`posts-photos`).
+14. **`src/pages/StaffZone.tsx` (Internal Kaimahi & Admin Hub):** Provides pinned staff announcements and internal team messaging restricted to `staff` and `admin` users.
+15. **`src/pages/AdminManage.tsx` (Admin Governance):** Allows administrators to manage organization invite codes, review and approve/decline whānau enrolment requests (with photo verification), enrol/edit tamariki with mandatory photos, manage venues, assign member roles (`parent`, `staff`, `admin`), and allocate staff to specific sites (`staff_venues`).
+
 
 
 ---
@@ -64,25 +66,25 @@ npm run dev
 ## My Build Log
 
 ### Phase 1: Database & Compliance Planning
-⚬	Researched NZ Privacy Act 2020 requirements for children's medical and dietary data.
-⚬	Designed the relational schema (organizations, venues, profiles, children, attendance, posts) and created the tables in Supabase (Sydney region).
-⚬	Seeded an initial organization, venue, and admin profile linked to a Supabase Auth User UUID.
+- Researched NZ Privacy Act 2020 requirements for children's medical and dietary data.
+- Designed the relational schema (`organizations`, `venues`, `profiles`, `children`, `attendance`, `posts`) and created the tables in Supabase (Sydney region).
+- Seeded an initial organization, venue, and admin profile linked to a Supabase Auth User UUID.
 
-###	Phase 2: Frontend Foundation & Routing
-⚬	Initialized the React + TypeScript + Vite project.
-⚬	Configured React Router (src/router.tsx) and connected it in src/main.tsx.
-⚬	Set up .gitignore so .env credentials stay off GitHub.
-⚬	Built a temporary ConnectionTest component to confirm the frontend could read data from the organizations table.
+### Phase 2: Frontend Foundation & Routing
+- Initialized the React + TypeScript + Vite project.
+- Configured React Router (`src/router.tsx`) and connected it in `src/main.tsx`.
+- Set up `.gitignore` so `.env` credentials stay off GitHub.
+- Built a temporary ConnectionTest component to confirm the frontend could read data from the `organizations` table.
 
 ### Phase 3: Authentication & Session Management
-⚬	Built the Login component (src/components/Login.tsx) with loading, success, and error states.
-⚬	Updated src/App.tsx to track active user sessions across page refreshes and added a Log Out button.
-⚬	Verified login and logout using the seeded admin account.
+- Built the Login component (`src/components/Login.tsx`) with loading, success, and error states.
+- Updated `src/App.tsx` to track active user sessions across page refreshes and added a Log Out button.
+- Verified login and logout using the seeded admin account.
 
 ### Phase 4: User Profiles & Multi-Tenant Context
-⚬	 Defined TypeScript interfaces for user profiles, roles (`admin`, `staff`, `parent`), and organizations in `src/models/database.ts`.
-⚬	 Updated `src/App.tsx` to query the `profiles` table (joined with `organizations`) whenever a user logs in.
-⚬	 Displayed the logged-in user's name, role badge, and organization in the app header and welcome dashboard.
+- Defined TypeScript interfaces for user profiles, roles (`admin`, `staff`, `parent`), and organizations in `src/models/database.ts`.
+- Updated `src/App.tsx` to query the `profiles` table (joined with `organizations`) whenever a user logs in.
+- Displayed the logged-in user's name, role badge, and organization in the app header and welcome dashboard.
 
 ### Phase 5: Row Level Security (RLS) & Role-Based Dashboards
 - Enabled PostgreSQL Row Level Security across all 6 tables (`organizations`, `venues`, `profiles`, `children`, `attendance`, `posts`) using helper functions (`get_my_org_id()` and `get_my_role()`).
@@ -101,18 +103,24 @@ npm run dev
 
 ### Phase 8: Whānau Onboarding, Kidz Zone & Private Feed
 - Added invite-code parent registration and enrolment approval workflows so whānau can sign up and request child enrolment.
-- Built KidzZone (/kidz-zone) and PrivateFeed (/private-feed) with public Supabase Storage serving (posts-photos) for feed images and navbar visibility control on login.
+- Built `KidzZone` (`/kidz-zone`) and `PrivateFeed` (`/private-feed`) with public Supabase Storage serving (`posts-photos`) for feed images and navbar visibility control on login.
 
 ### Phase 9: Staff Zone, Role Management & Site-Scoped Assignments
-- Added staff_venues and is_assigned_to_venue() to scope kaimahi (staff) access to assigned sites while keeping full organization control with admins.
-- Built src/pages/StaffZone.tsx (/staff-zone) for pinned staff announcements and internal team messaging, visible only to staff and admin accounts.
-- Updated src/pages/AdminManage.tsx with role management (parent, staff, admin) and venue assignment checkboxes, and filtered src/pages/Home.tsx so staff only see their assigned venues.
+- Added `staff_venues` and `is_assigned_to_venue()` to scope kaimahi (staff) access to assigned sites while keeping full organization control with admins.
+- Built `src/pages/StaffZone.tsx` (`/staff-zone`) for pinned staff announcements and internal team messaging, visible only to staff and admin accounts.
+- Updated `src/pages/AdminManage.tsx` with role management (`parent`, `staff`, `admin`) and venue assignment checkboxes, and filtered `src/pages/Home.tsx` so staff only see their assigned venues.
 
 ### Phase 10: Dark Forest UI Polish, Attendance Query Alignment & Two-Code Kaimahi Onboarding
 - Restyled core views (`Login`, `Home`, `VenueRoster`, `StaffZone`, `AdminManage`) around the dark forest-green design system.
 - Updated `VenueRoster.tsx` to query and write `attendance` records by `child_id` and `date` (avoiding missing `venue_id` column errors on `attendance`).
 - Added `staff_invite_code` to `organizations`, updated `handle_new_user()` and the `on_auth_user_created` trigger on `auth.users` to assign `parent` or `staff` roles from invite codes, and added a **Whānau / Parent** vs. **Kaimahi / Staff** selector in `Login.tsx`.
 - Refactored `AdminManage.tsx` with separate **Kaimahi & Admins** (`staff` ↔ `admin` role updates + inline site checkboxes) and searchable **Whānau / Parents** collapsible accordions.
+
+### Phase 11: Role-Scoped Profiles, Mandatory Photos & Whānau Tamaiti Enrolment
+- Extended `public.profiles` (`avatar_url`, `phone`, `address`, `alt_contacts`, `bio`) and configured the `profile-photos` Supabase Storage bucket with RLS policies supporting sign-up uploads, authenticated profile/child photo updates, and public read access.
+- Enforced mandatory profile and tamaiti photo validation across sign-up (`Login.tsx`), profile saves (`ProfilePage.tsx`), parent enrolment requests (`ParentDashboard.tsx`), and admin enrolment/editing (`AdminManage.tsx`) in line with NZ Privacy Act 2020 child-safety identification standards.
+- Built `src/pages/ProfilePage.tsx` (`/profile`) with role-specific fields—keeping kaimahi personal phone numbers private while displaying a kaimahi & leadership team directory (photos and bios) to parents.
+- Upgraded `ParentDashboard.tsx`, `VenueRoster.tsx`, `AdminManage.tsx`, and `App.tsx` with circular photo avatars, direct parent child-photo uploads, and a collapsible parent tamaiti enrolment request form.
 
 ---
 

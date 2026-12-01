@@ -21,6 +21,7 @@ import {
   ChevronDown,
   ChevronRight,
   Search,
+  Camera,
 } from 'lucide-react'
 import { supabase } from '../utils/supabaseClient'
 import type { Child, UserProfile, UserRole, Venue } from '../models/database'
@@ -62,6 +63,10 @@ export default function AdminManage() {
   const [selectedParentId, setSelectedParentId] = useState<string>('')
   const [medicalNotes, setMedicalNotes] = useState('')
   const [dietaryRequirements, setDietaryRequirements] = useState('')
+  const [childPhotoFile, setChildPhotoFile] = useState<File | null>(null)
+  const [childPhotoPreview, setChildPhotoPreview] = useState<string | null>(
+    null,
+  )
   const [submittingChild, setSubmittingChild] = useState(false)
 
   // Editing Child State
@@ -71,6 +76,9 @@ export default function AdminManage() {
   const [editParentId, setEditParentId] = useState<string>('')
   const [editMedical, setEditMedical] = useState('')
   const [editDietary, setEditDietary] = useState('')
+  const [editPhotoFile, setEditPhotoFile] = useState<File | null>(null)
+  const [editPhotoPreview, setEditPhotoPreview] = useState<string | null>(null)
+  const [savingEdit, setSavingEdit] = useState(false)
 
   // New Venue Form State
   const [venueName, setVenueName] = useState('')
@@ -139,6 +147,11 @@ export default function AdminManage() {
           role: p.role,
           name: p.name,
           email: p.email,
+          avatarUrl: p.avatar_url,
+          phone: p.phone,
+          address: p.address,
+          altContacts: p.alt_contacts,
+          bio: p.bio,
         }))
         setMembers(mappedMembers)
       }
@@ -181,6 +194,30 @@ export default function AdminManage() {
   }, [isAdmin, profile.organizationId, refreshKey])
 
   const triggerReload = () => setRefreshKey((k) => k + 1)
+
+  async function uploadChildPhoto(
+    file: File,
+    labelSlug: string,
+  ): Promise<string | null> {
+    const ext = file.name.split('.').pop() || 'jpg'
+    const cleanSlug = labelSlug.toLowerCase().replace(/[^a-z0-9]/g, '_')
+    const filePath = `children/${cleanSlug}-${Date.now()}.${ext}`
+
+    const { error: uploadErr } = await supabase.storage
+      .from('profile-photos')
+      .upload(filePath, file, { upsert: true })
+
+    if (uploadErr) {
+      setError(`Child photo upload failed: ${uploadErr.message}`)
+      return null
+    }
+
+    const { data: publicData } = supabase.storage
+      .from('profile-photos')
+      .getPublicUrl(filePath)
+
+    return publicData.publicUrl
+  }
 
   async function handleRoleChange(member: UserProfile, newRole: UserRole) {
     if (member.id === profile.id) return
@@ -325,16 +362,30 @@ export default function AdminManage() {
 
   async function handleEnrolChild(e: React.FormEvent) {
     e.preventDefault()
-    if (!childName.trim() || !selectedVenueId) return
-
-    setSubmittingChild(true)
     setError(null)
     setSuccessMsg(null)
+
+    if (!childName.trim() || !selectedVenueId) return
+
+    // Mandatory photo enforcement — halt creation if missing
+    if (!childPhotoFile) {
+      setError('A photo of the tamaiti is required to complete enrolment.')
+      return
+    }
+
+    setSubmittingChild(true)
+
+    const uploadedUrl = await uploadChildPhoto(childPhotoFile, childName.trim())
+    if (!uploadedUrl) {
+      setSubmittingChild(false)
+      return
+    }
 
     const { error: insertError } = await supabase.from('children').insert({
       name: childName.trim(),
       venue_id: Number(selectedVenueId),
       parent_id: selectedParentId || null,
+      image_url: uploadedUrl,
       medical_notes: medicalNotes.trim() || null,
       dietary_requirements: dietaryRequirements.trim() || null,
       status: 'active',
@@ -343,11 +394,13 @@ export default function AdminManage() {
     if (insertError) {
       setError(`Failed to enrol child: ${insertError.message}`)
     } else {
-      setSuccessMsg(`${childName.trim()} has been enrolled!`)
+      setSuccessMsg(`${childName.trim()} has been enrolled with photo!`)
       setChildName('')
       setSelectedParentId('')
       setMedicalNotes('')
       setDietaryRequirements('')
+      setChildPhotoFile(null)
+      setChildPhotoPreview(null)
       triggerReload()
     }
 
@@ -361,32 +414,54 @@ export default function AdminManage() {
     setEditParentId(child.parentId || '')
     setEditMedical(child.medicalNotes || '')
     setEditDietary(child.dietaryRequirements || '')
+    setEditPhotoFile(null)
+    setEditPhotoPreview(child.imageUrl || null)
     setSuccessMsg(null)
     setError(null)
   }
 
-  async function handleSaveChildEdit(childId: number) {
+  async function handleSaveChildEdit(child: Child) {
     if (!editName.trim() || !editVenueId) return
 
+    if (!child.imageUrl && !editPhotoFile) {
+      setError('A photo of the tamaiti is required before saving.')
+      return
+    }
+
+    setSavingEdit(true)
     setError(null)
+
+    let finalImageUrl = child.imageUrl
+    if (editPhotoFile) {
+      const uploadedUrl = await uploadChildPhoto(editPhotoFile, editName.trim())
+      if (!uploadedUrl) {
+        setSavingEdit(false)
+        return
+      }
+      finalImageUrl = uploadedUrl
+    }
+
     const { error: updateError } = await supabase
       .from('children')
       .update({
         name: editName.trim(),
         venue_id: Number(editVenueId),
         parent_id: editParentId || null,
+        image_url: finalImageUrl,
         medical_notes: editMedical.trim() || null,
         dietary_requirements: editDietary.trim() || null,
       })
-      .eq('id', childId)
+      .eq('id', child.id)
 
     if (updateError) {
       setError(`Failed to update child: ${updateError.message}`)
     } else {
       setEditingChildId(null)
-      setSuccessMsg('Tamaiti details updated.')
+      setEditPhotoFile(null)
+      setSuccessMsg('Tamaiti details & photo updated.')
       triggerReload()
     }
+    setSavingEdit(false)
   }
 
   async function handleAddVenue(e: React.FormEvent) {
@@ -506,33 +581,49 @@ export default function AdminManage() {
                   key={child.id}
                   className="flex flex-col justify-between gap-4 rounded-xl border border-amber-400/30 bg-forest-950/80 p-4 text-left sm:flex-row sm:items-center"
                 >
-                  <div className="space-y-1">
-                    <strong className="text-base font-bold text-moss-200">
-                      {child.name}
-                    </strong>
-                    <p className="text-xs text-emerald-200/80 sm:text-sm">
-                      <span className="font-semibold text-moss-300">
-                        Requested Venue:
-                      </span>{' '}
-                      {venue?.name || 'Unknown'} •{' '}
-                      <span className="font-semibold text-moss-300">
-                        Parent:
-                      </span>{' '}
-                      {parent ? `${parent.name} (${parent.email})` : 'Unknown'}
-                    </p>
-                    <div className="flex flex-wrap gap-2 pt-1">
-                      {child.medicalNotes && (
-                        <span className="inline-flex items-center gap-1 rounded-lg border border-rose-400/35 bg-rose-950/60 px-2.5 py-0.5 text-xs font-semibold text-rose-200">
-                          <HeartPulse className="h-3.5 w-3.5 text-rose-300" />
-                          Medical: {child.medicalNotes}
-                        </span>
-                      )}
-                      {child.dietaryRequirements && (
-                        <span className="inline-flex items-center gap-1 rounded-lg border border-amber-400/35 bg-amber-950/60 px-2.5 py-0.5 text-xs font-semibold text-amber-200">
-                          <Utensils className="h-3.5 w-3.5 text-amber-300" />
-                          Dietary: {child.dietaryRequirements}
-                        </span>
-                      )}
+                  <div className="flex items-start gap-3.5">
+                    {child.imageUrl ? (
+                      <img
+                        src={child.imageUrl}
+                        alt={child.name}
+                        className="h-14 w-14 shrink-0 rounded-full border-2 border-moss-400/60 object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-2 border-amber-400/40 bg-forest-900 text-amber-300">
+                        <Baby className="h-6 w-6" />
+                      </div>
+                    )}
+
+                    <div className="space-y-1">
+                      <strong className="text-base font-bold text-moss-200">
+                        {child.name}
+                      </strong>
+                      <p className="text-xs text-emerald-200/80 sm:text-sm">
+                        <span className="font-semibold text-moss-300">
+                          Requested Venue:
+                        </span>{' '}
+                        {venue?.name || 'Unknown'} •{' '}
+                        <span className="font-semibold text-moss-300">
+                          Parent:
+                        </span>{' '}
+                        {parent
+                          ? `${parent.name} (${parent.email})`
+                          : 'Unknown'}
+                      </p>
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        {child.medicalNotes && (
+                          <span className="inline-flex items-center gap-1 rounded-lg border border-rose-400/35 bg-rose-950/60 px-2.5 py-0.5 text-xs font-semibold text-rose-200">
+                            <HeartPulse className="h-3.5 w-3.5 text-rose-300" />
+                            Medical: {child.medicalNotes}
+                          </span>
+                        )}
+                        {child.dietaryRequirements && (
+                          <span className="inline-flex items-center gap-1 rounded-lg border border-amber-400/35 bg-amber-950/60 px-2.5 py-0.5 text-xs font-semibold text-amber-200">
+                            <Utensils className="h-3.5 w-3.5 text-amber-300" />
+                            Dietary: {child.dietaryRequirements}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
 
@@ -660,18 +751,31 @@ export default function AdminManage() {
                     className="rounded-xl border border-emerald-500/20 bg-forest-950/75 p-4"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div>
-                        <strong className="text-sm font-bold text-moss-200">
-                          {member.name}
-                        </strong>{' '}
-                        {isSelf && (
-                          <span className="text-xs font-semibold text-moss-400">
-                            (You)
-                          </span>
+                      <div className="flex items-center gap-3">
+                        {member.avatarUrl ? (
+                          <img
+                            src={member.avatarUrl}
+                            alt={member.name}
+                            className="h-11 w-11 shrink-0 rounded-full border border-moss-400/50 object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-emerald-500/30 bg-forest-900 text-xs font-bold text-moss-300">
+                            {member.name.charAt(0).toUpperCase()}
+                          </div>
                         )}
-                        <p className="text-xs text-emerald-200/70">
-                          {member.email}
-                        </p>
+                        <div>
+                          <strong className="text-sm font-bold text-moss-200">
+                            {member.name}
+                          </strong>{' '}
+                          {isSelf && (
+                            <span className="text-xs font-semibold text-moss-400">
+                              (You)
+                            </span>
+                          )}
+                          <p className="text-xs text-emerald-200/70">
+                            {member.email}
+                          </p>
+                        </div>
                       </div>
 
                       <select
@@ -800,13 +904,27 @@ export default function AdminManage() {
                       key={parent.id}
                       className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-emerald-500/20 bg-forest-950/75 px-4 py-3"
                     >
-                      <div>
-                        <strong className="text-sm font-bold text-moss-200">
-                          {parent.name}
-                        </strong>
-                        <p className="text-xs text-emerald-200/70">
-                          {parent.email}
-                        </p>
+                      <div className="flex items-center gap-3">
+                        {parent.avatarUrl ? (
+                          <img
+                            src={parent.avatarUrl}
+                            alt={parent.name}
+                            className="h-11 w-11 shrink-0 rounded-full border border-moss-400/50 object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-emerald-500/30 bg-forest-900 text-xs font-bold text-moss-300">
+                            {parent.name.charAt(0).toUpperCase()}
+                          </div>
+                        )}
+                        <div>
+                          <strong className="text-sm font-bold text-moss-200">
+                            {parent.name}
+                          </strong>
+                          <p className="text-xs text-emerald-200/70">
+                            {parent.email}
+                            {parent.phone ? ` • ${parent.phone}` : ''}
+                          </p>
+                        </div>
                       </div>
 
                       <div className="flex flex-wrap gap-1.5">
@@ -818,9 +936,17 @@ export default function AdminManage() {
                           linkedKids.map((kid) => (
                             <span
                               key={kid.id}
-                              className="inline-flex items-center gap-1 rounded-lg border border-moss-400/35 bg-moss-500/15 px-2.5 py-0.5 text-xs font-semibold text-moss-200"
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-moss-400/35 bg-moss-500/15 px-2.5 py-0.5 text-xs font-semibold text-moss-200"
                             >
-                              <Baby className="h-3 w-3 text-moss-300" />
+                              {kid.imageUrl ? (
+                                <img
+                                  src={kid.imageUrl}
+                                  alt={kid.name}
+                                  className="h-4 w-4 rounded-full object-cover"
+                                />
+                              ) : (
+                                <Baby className="h-3 w-3 text-moss-300" />
+                              )}
                               {kid.name}
                             </span>
                           ))
@@ -842,6 +968,46 @@ export default function AdminManage() {
           Enrol New Tamaiti (Direct)
         </h3>
         <form onSubmit={handleEnrolChild} className="space-y-3.5">
+          {/* Mandatory Child Photo Picker */}
+          <div className="flex items-center gap-3.5 rounded-xl border border-emerald-500/25 bg-forest-950/75 p-3">
+            {childPhotoPreview ? (
+              <img
+                src={childPhotoPreview}
+                alt="Tamaiti preview"
+                className="h-14 w-14 shrink-0 rounded-full border-2 border-moss-400 object-cover"
+              />
+            ) : (
+              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-2 border-dashed border-amber-400/60 bg-forest-900 text-amber-300">
+                <Camera className="h-6 w-6" />
+              </div>
+            )}
+
+            <div>
+              <div className="text-xs font-bold text-moss-200">
+                Tamaiti Photo *
+              </div>
+              <p className="text-[11px] text-emerald-200/70">
+                Required so kaimahi can identify every child on the roll.
+              </p>
+              <label className="mt-1.5 inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-moss-400/40 bg-forest-900 px-2.5 py-1 text-xs font-bold text-moss-300 transition hover:border-moss-400 hover:bg-forest-800">
+                <Camera className="h-3.5 w-3.5" />
+                {childPhotoPreview ? 'Change Photo' : 'Upload Tamaiti Photo'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0]
+                    if (!file) return
+                    setChildPhotoFile(file)
+                    setChildPhotoPreview(URL.createObjectURL(file))
+                    setError(null)
+                  }}
+                  className="hidden"
+                />
+              </label>
+            </div>
+          </div>
+
           <div>
             <label className="mb-1 block text-xs font-semibold text-emerald-200">
               Child&apos;s Full Name *
@@ -958,6 +1124,38 @@ export default function AdminManage() {
                 >
                   {isEditing ? (
                     <div className="space-y-3">
+                      <div className="flex items-center gap-3">
+                        {editPhotoPreview ? (
+                          <img
+                            src={editPhotoPreview}
+                            alt={editName}
+                            className="h-14 w-14 shrink-0 rounded-full border-2 border-moss-400 object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-2 border-dashed border-amber-400/60 bg-forest-900 text-amber-300">
+                            <Camera className="h-6 w-6" />
+                          </div>
+                        )}
+                        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-moss-400/40 bg-forest-900 px-3 py-1.5 text-xs font-bold text-moss-200 transition hover:border-moss-400">
+                          <Camera className="h-3.5 w-3.5 text-moss-400" />
+                          {editPhotoPreview
+                            ? 'Change Tamaiti Photo'
+                            : 'Upload Required Photo *'}
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0]
+                              if (!file) return
+                              setEditPhotoFile(file)
+                              setEditPhotoPreview(URL.createObjectURL(file))
+                              setError(null)
+                            }}
+                            className="hidden"
+                          />
+                        </label>
+                      </div>
+
                       <input
                         type="text"
                         value={editName}
@@ -1010,11 +1208,12 @@ export default function AdminManage() {
                       <div className="flex gap-2">
                         <button
                           type="button"
-                          onClick={() => handleSaveChildEdit(child.id)}
-                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-moss-500 px-3.5 py-1.5 text-xs font-bold text-forest-950 transition hover:bg-moss-400"
+                          disabled={savingEdit}
+                          onClick={() => handleSaveChildEdit(child)}
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-moss-500 px-3.5 py-1.5 text-xs font-bold text-forest-950 transition hover:bg-moss-400 disabled:opacity-60"
                         >
                           <Save className="h-3.5 w-3.5" />
-                          Save Changes
+                          {savingEdit ? 'Saving...' : 'Save Changes'}
                         </button>
                         <button
                           type="button"
@@ -1028,35 +1227,49 @@ export default function AdminManage() {
                     </div>
                   ) : (
                     <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
-                      <div className="space-y-1">
-                        <strong className="text-base font-bold text-moss-200">
-                          {child.name}
-                        </strong>
-                        <p className="text-xs text-emerald-200/75 sm:text-sm">
-                          <span className="font-semibold text-moss-300">
-                            Venue:
-                          </span>{' '}
-                          {venue ? venue.name : 'Unassigned'} •{' '}
-                          <span className="font-semibold text-moss-300">
-                            Whānau:
-                          </span>{' '}
-                          {parent
-                            ? `${parent.name} (${parent.email})`
-                            : 'Not linked yet'}
-                        </p>
-                        <div className="flex flex-wrap gap-2 pt-1">
-                          {child.medicalNotes && (
-                            <span className="inline-flex items-center gap-1 rounded-lg border border-rose-400/35 bg-rose-950/60 px-2.5 py-0.5 text-xs font-semibold text-rose-200">
-                              <HeartPulse className="h-3.5 w-3.5 text-rose-300" />
-                              Medical: {child.medicalNotes}
-                            </span>
-                          )}
-                          {child.dietaryRequirements && (
-                            <span className="inline-flex items-center gap-1 rounded-lg border border-amber-400/35 bg-amber-950/60 px-2.5 py-0.5 text-xs font-semibold text-amber-200">
-                              <Utensils className="h-3.5 w-3.5 text-amber-300" />
-                              Dietary: {child.dietaryRequirements}
-                            </span>
-                          )}
+                      <div className="flex items-start gap-3.5">
+                        {child.imageUrl ? (
+                          <img
+                            src={child.imageUrl}
+                            alt={child.name}
+                            className="h-14 w-14 shrink-0 rounded-full border-2 border-moss-400/60 object-cover shadow-sm"
+                          />
+                        ) : (
+                          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-emerald-500/30 bg-forest-900 text-moss-300">
+                            <Baby className="h-6 w-6" />
+                          </div>
+                        )}
+
+                        <div className="space-y-1">
+                          <strong className="text-base font-bold text-moss-200">
+                            {child.name}
+                          </strong>
+                          <p className="text-xs text-emerald-200/75 sm:text-sm">
+                            <span className="font-semibold text-moss-300">
+                              Venue:
+                            </span>{' '}
+                            {venue ? venue.name : 'Unassigned'} •{' '}
+                            <span className="font-semibold text-moss-300">
+                              Whānau:
+                            </span>{' '}
+                            {parent
+                              ? `${parent.name} (${parent.email})`
+                              : 'Not linked yet'}
+                          </p>
+                          <div className="flex flex-wrap gap-2 pt-1">
+                            {child.medicalNotes && (
+                              <span className="inline-flex items-center gap-1 rounded-lg border border-rose-400/35 bg-rose-950/60 px-2.5 py-0.5 text-xs font-semibold text-rose-200">
+                                <HeartPulse className="h-3.5 w-3.5 text-rose-300" />
+                                Medical: {child.medicalNotes}
+                              </span>
+                            )}
+                            {child.dietaryRequirements && (
+                              <span className="inline-flex items-center gap-1 rounded-lg border border-amber-400/35 bg-amber-950/60 px-2.5 py-0.5 text-xs font-semibold text-amber-200">
+                                <Utensils className="h-3.5 w-3.5 text-amber-300" />
+                                Dietary: {child.dietaryRequirements}
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
 

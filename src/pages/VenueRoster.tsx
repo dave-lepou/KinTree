@@ -11,6 +11,7 @@ import {
   XCircle,
   LogOut,
   ShieldAlert,
+  Baby,
 } from 'lucide-react'
 import { useUserProfile } from '../hooks/useUserProfile'
 import { supabase } from '../utils/supabaseClient'
@@ -327,24 +328,40 @@ export default function VenueRoster() {
                 className="rounded-2xl border border-emerald-500/25 bg-forest-800/85 p-4 shadow-md sm:p-5"
               >
                 <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-                  <div className="space-y-1.5 text-center sm:text-left">
-                    <h3 className="text-lg font-bold text-moss-200">
-                      {child.name}
-                    </h3>
-
-                    {child.medicalNotes && (
-                      <p className="inline-flex items-center gap-1.5 rounded-lg border border-rose-400/35 bg-rose-950/60 px-2.5 py-1 text-xs font-semibold text-rose-200">
-                        <HeartPulse className="h-3.5 w-3.5 shrink-0 text-rose-300" />
-                        Medical: {child.medicalNotes}
-                      </p>
+                  <div className="flex flex-col items-center gap-3.5 text-center sm:flex-row sm:text-left">
+                    {child.imageUrl ? (
+                      <img
+                        src={child.imageUrl}
+                        alt={child.name}
+                        className="h-16 w-16 shrink-0 rounded-full border-2 border-moss-400/65 object-cover shadow-md"
+                      />
+                    ) : (
+                      <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border-2 border-moss-400/35 bg-forest-950 text-moss-300">
+                        <Baby className="h-7 w-7" />
+                      </div>
                     )}
 
-                    {child.dietaryRequirements && (
-                      <p className="ml-0 inline-flex items-center gap-1.5 rounded-lg border border-amber-400/35 bg-amber-950/60 px-2.5 py-1 text-xs font-semibold text-amber-200 sm:ml-2">
-                        <Utensils className="h-3.5 w-3.5 shrink-0 text-amber-300" />
-                        Dietary: {child.dietaryRequirements}
-                      </p>
-                    )}
+                    <div className="space-y-1.5">
+                      <h3 className="text-lg font-bold text-moss-200">
+                        {child.name}
+                      </h3>
+
+                      <div className="flex flex-wrap justify-center gap-2 sm:justify-start">
+                        {child.medicalNotes && (
+                          <p className="inline-flex items-center gap-1.5 rounded-lg border border-rose-400/35 bg-rose-950/60 px-2.5 py-1 text-xs font-semibold text-rose-200">
+                            <HeartPulse className="h-3.5 w-3.5 shrink-0 text-rose-300" />
+                            Medical: {child.medicalNotes}
+                          </p>
+                        )}
+
+                        {child.dietaryRequirements && (
+                          <p className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/35 bg-amber-950/60 px-2.5 py-1 text-xs font-semibold text-amber-200">
+                            <Utensils className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+                            Dietary: {child.dietaryRequirements}
+                          </p>
+                        )}
+                      </div>
+                    </div>
                   </div>
 
                   {/* Attendance Action Buttons */}

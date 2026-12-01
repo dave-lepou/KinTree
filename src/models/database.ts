@@ -3,6 +3,8 @@ export type UserRole = 'admin' | 'staff' | 'parent'
 export interface Organization {
   id: number
   name: string
+  inviteCode?: string | null
+  staffInviteCode?: string | null
 }
 
 export interface Venue {
@@ -18,10 +20,16 @@ export interface UserProfile {
   role: UserRole
   name: string
   email: string
+  avatarUrl?: string | null
+  phone?: string | null
+  address?: string | null
+  altContacts?: string | null
+  bio?: string | null
   organizations?: Organization
 }
 
 export type AttendanceStatus = 'present' | 'absent' | 'picked-up'
+export type ChildStatus = 'active' | 'pending'
 
 export interface Child {
   id: number
@@ -31,6 +39,7 @@ export interface Child {
   imageUrl: string | null
   medicalNotes: string | null
   dietaryRequirements: string | null
+  status?: ChildStatus
 }
 
 export interface AttendanceRecord {
@@ -70,23 +79,4 @@ export interface PostComment {
   content: string
   createdAt: string
   authorName?: string
-}
-
-export interface Organization {
-  id: number
-  name: string
-  inviteCode?: string | null
-}
-
-export type ChildStatus = 'active' | 'pending'
-
-export interface Child {
-  id: number
-  parentId: string
-  venueId: number
-  name: string
-  imageUrl: string | null
-  medicalNotes: string | null
-  dietaryRequirements: string | null
-  status?: ChildStatus
 }
