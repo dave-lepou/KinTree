@@ -122,6 +122,12 @@ npm run dev
 - Built `src/pages/ProfilePage.tsx` (`/profile`) with role-specific fields—keeping kaimahi personal phone numbers private while displaying a kaimahi & leadership team directory (photos and bios) to parents.
 - Upgraded `ParentDashboard.tsx`, `VenueRoster.tsx`, `AdminManage.tsx`, and `App.tsx` with circular photo avatars, direct parent child-photo uploads, and a collapsible parent tamaiti enrolment request form.
 
+### Phase 12: Authorised Pickups Workflow & Door Verification
+- Created `public.authorised_pickups` with RLS policies so parents can submit pending pickup nominations with mandatory photos (`pickups/` in `profile-photos`) and revoke access, admins can approve or decline requests, and all kaimahi/staff in the organisation can view **approved** pickups.
+- Added `AuthorisedPickup` and `PickupStatus` types in `src/models/database.ts`.
+- Updated `ParentDashboard.tsx` to nominate authorised pickup people (with mandatory photo, full name, relationship, and phone), view `Pending Approval` / `Approved` / `Declined` badges, and remove entries.
+- Added a **Pending Authorised Pickup Requests** review queue to `AdminManage.tsx` and surfaced **approved authorised pickups** (circular photo, name, relationship, and phone) directly on each child's roll-call card in `VenueRoster.tsx`.
+
 ---
 
 ## Git Workflow

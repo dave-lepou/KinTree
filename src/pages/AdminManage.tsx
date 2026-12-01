@@ -22,12 +22,44 @@ import {
   ChevronRight,
   Search,
   Camera,
+  Phone,
 } from 'lucide-react'
 import { supabase } from '../utils/supabaseClient'
-import type { Child, UserProfile, UserRole, Venue } from '../models/database'
+import type {
+  AuthorisedPickup,
+  Child,
+  UserProfile,
+  UserRole,
+  Venue,
+} from '../models/database'
 
 interface OutletContextType {
   profile: UserProfile
+}
+
+async function uploadChildPhoto(
+  file: File,
+  labelSlug: string,
+  onError: (msg: string) => void,
+): Promise<string | null> {
+  const ext = file.name.split('.').pop() || 'jpg'
+  const cleanSlug = labelSlug.toLowerCase().replace(/[^a-z0-9]/g, '_')
+  const filePath = `children/${cleanSlug}-${Date.now()}.${ext}`
+
+  const { error: uploadErr } = await supabase.storage
+    .from('profile-photos')
+    .upload(filePath, file, { upsert: true })
+
+  if (uploadErr) {
+    onError(`Child photo upload failed: ${uploadErr.message}`)
+    return null
+  }
+
+  const { data: publicData } = supabase.storage
+    .from('profile-photos')
+    .getPublicUrl(filePath)
+
+  return publicData.publicUrl
 }
 
 export default function AdminManage() {
@@ -40,6 +72,7 @@ export default function AdminManage() {
     {},
   )
   const [children, setChildren] = useState<Child[]>([])
+  const [pickups, setPickups] = useState<AuthorisedPickup[]>([])
 
   // Invite Codes
   const [inviteCode, setInviteCode] = useState<string>('')
@@ -91,26 +124,37 @@ export default function AdminManage() {
     let cancelled = false
 
     async function loadAdminData() {
-      const [orgRes, venuesRes, profilesRes, childrenRes, staffVenuesRes] =
-        await Promise.all([
-          supabase
-            .from('organizations')
-            .select('invite_code, staff_invite_code')
-            .eq('id', profile.organizationId)
-            .single(),
-          supabase
-            .from('venues')
-            .select('*')
-            .eq('organization_id', profile.organizationId)
-            .order('name'),
-          supabase
-            .from('profiles')
-            .select('*')
-            .eq('organization_id', profile.organizationId)
-            .order('name'),
-          supabase.from('children').select('*').order('name'),
-          supabase.from('staff_venues').select('profile_id, venue_id'),
-        ])
+      const [
+        orgRes,
+        venuesRes,
+        profilesRes,
+        childrenRes,
+        staffVenuesRes,
+        pickupsRes,
+      ] = await Promise.all([
+        supabase
+          .from('organizations')
+          .select('invite_code, staff_invite_code')
+          .eq('id', profile.organizationId)
+          .single(),
+        supabase
+          .from('venues')
+          .select('*')
+          .eq('organization_id', profile.organizationId)
+          .order('name'),
+        supabase
+          .from('profiles')
+          .select('*')
+          .eq('organization_id', profile.organizationId)
+          .order('name'),
+        supabase.from('children').select('*').order('name'),
+        supabase.from('staff_venues').select('profile_id, venue_id'),
+        supabase
+          .from('authorised_pickups')
+          .select('*')
+          .eq('organization_id', profile.organizationId)
+          .order('created_at', { ascending: false }),
+      ])
 
       if (cancelled) return
 
@@ -183,6 +227,22 @@ export default function AdminManage() {
         setChildren(mappedChildren)
       }
 
+      if (!pickupsRes.error && pickupsRes.data) {
+        const mappedPickups: AuthorisedPickup[] = pickupsRes.data.map((p) => ({
+          id: p.id,
+          organizationId: p.organization_id,
+          childId: p.child_id,
+          submittedBy: p.submitted_by,
+          name: p.name,
+          relationship: p.relationship,
+          phone: p.phone,
+          photoUrl: p.photo_url,
+          status: p.status,
+          createdAt: p.created_at,
+        }))
+        setPickups(mappedPickups)
+      }
+
       setLoading(false)
     }
 
@@ -194,30 +254,6 @@ export default function AdminManage() {
   }, [isAdmin, profile.organizationId, refreshKey])
 
   const triggerReload = () => setRefreshKey((k) => k + 1)
-
-  async function uploadChildPhoto(
-    file: File,
-    labelSlug: string,
-  ): Promise<string | null> {
-    const ext = file.name.split('.').pop() || 'jpg'
-    const cleanSlug = labelSlug.toLowerCase().replace(/[^a-z0-9]/g, '_')
-    const filePath = `children/${cleanSlug}-${Date.now()}.${ext}`
-
-    const { error: uploadErr } = await supabase.storage
-      .from('profile-photos')
-      .upload(filePath, file, { upsert: true })
-
-    if (uploadErr) {
-      setError(`Child photo upload failed: ${uploadErr.message}`)
-      return null
-    }
-
-    const { data: publicData } = supabase.storage
-      .from('profile-photos')
-      .getPublicUrl(filePath)
-
-    return publicData.publicUrl
-  }
 
   async function handleRoleChange(member: UserProfile, newRole: UserRole) {
     if (member.id === profile.id) return
@@ -360,6 +396,42 @@ export default function AdminManage() {
     }
   }
 
+  async function handleApprovePickup(pickup: AuthorisedPickup) {
+    setError(null)
+    setSuccessMsg(null)
+
+    const { error: approveErr } = await supabase
+      .from('authorised_pickups')
+      .update({ status: 'approved' })
+      .eq('id', pickup.id)
+
+    if (approveErr) {
+      setError(`Failed to approve authorised pickup: ${approveErr.message}`)
+    } else {
+      setSuccessMsg(
+        `${pickup.name} is now approved for pick-ups and visible to all kaimahi!`,
+      )
+      triggerReload()
+    }
+  }
+
+  async function handleDeclinePickup(pickup: AuthorisedPickup) {
+    setError(null)
+    setSuccessMsg(null)
+
+    const { error: declineErr } = await supabase
+      .from('authorised_pickups')
+      .update({ status: 'declined' })
+      .eq('id', pickup.id)
+
+    if (declineErr) {
+      setError(`Failed to decline authorised pickup: ${declineErr.message}`)
+    } else {
+      setSuccessMsg(`Authorised pickup request for ${pickup.name} declined.`)
+      triggerReload()
+    }
+  }
+
   async function handleEnrolChild(e: React.FormEvent) {
     e.preventDefault()
     setError(null)
@@ -367,7 +439,6 @@ export default function AdminManage() {
 
     if (!childName.trim() || !selectedVenueId) return
 
-    // Mandatory photo enforcement — halt creation if missing
     if (!childPhotoFile) {
       setError('A photo of the tamaiti is required to complete enrolment.')
       return
@@ -375,7 +446,11 @@ export default function AdminManage() {
 
     setSubmittingChild(true)
 
-    const uploadedUrl = await uploadChildPhoto(childPhotoFile, childName.trim())
+    const uploadedUrl = await uploadChildPhoto(
+      childPhotoFile,
+      childName.trim(),
+      setError,
+    )
     if (!uploadedUrl) {
       setSubmittingChild(false)
       return
@@ -433,7 +508,11 @@ export default function AdminManage() {
 
     let finalImageUrl = child.imageUrl
     if (editPhotoFile) {
-      const uploadedUrl = await uploadChildPhoto(editPhotoFile, editName.trim())
+      const uploadedUrl = await uploadChildPhoto(
+        editPhotoFile,
+        editName.trim(),
+        setError,
+      )
       if (!uploadedUrl) {
         setSavingEdit(false)
         return
@@ -522,6 +601,7 @@ export default function AdminManage() {
   const parents = members.filter((m) => m.role === 'parent')
   const pendingChildren = children.filter((c) => c.status === 'pending')
   const activeChildren = children.filter((c) => c.status !== 'pending')
+  const pendingPickups = pickups.filter((p) => p.status === 'pending')
 
   const filteredParents = parents.filter((parent) => {
     const q = whanauSearch.trim().toLowerCase()
@@ -544,8 +624,8 @@ export default function AdminManage() {
           Admin Management
         </h2>
         <p className="mt-1 text-xs text-emerald-200/75 sm:text-sm">
-          Approve whānau enrolments, manage kaimahi roles &amp; site
-          assignments, and configure venues for{' '}
+          Approve whānau enrolments &amp; authorised pickups, manage kaimahi
+          roles &amp; site assignments, and configure venues for{' '}
           <strong className="text-moss-200">
             {profile.organizations?.name}
           </strong>
@@ -564,7 +644,7 @@ export default function AdminManage() {
         </div>
       )}
 
-      {/* SECTION 0: PENDING ENROLMENT APPROVALS */}
+      {/* SECTION 0A: PENDING ENROLMENT APPROVALS */}
       {pendingChildren.length > 0 && (
         <section className="rounded-2xl border-2 border-amber-400/50 bg-forest-800/95 p-5 shadow-lg">
           <h3 className="mb-3.5 inline-flex items-center gap-2 text-base font-bold text-amber-300 sm:text-lg">
@@ -639,6 +719,84 @@ export default function AdminManage() {
                     <button
                       type="button"
                       onClick={() => handleDeclineEnrolment(child)}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-rose-400/35 bg-rose-950/70 px-3.5 py-2 text-xs font-bold text-rose-200 transition hover:bg-rose-900/80"
+                    >
+                      <XCircle className="h-3.5 w-3.5" />
+                      Decline
+                    </button>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* SECTION 0B: PENDING AUTHORISED PICKUPS */}
+      {pendingPickups.length > 0 && (
+        <section className="rounded-2xl border-2 border-sky-400/45 bg-forest-800/95 p-5 shadow-lg">
+          <h3 className="mb-3.5 inline-flex items-center gap-2 text-base font-bold text-sky-300 sm:text-lg">
+            <UserCheck className="h-5 w-5" />
+            Pending Authorised Pickup Requests ({pendingPickups.length})
+          </h3>
+          <div className="flex flex-col gap-3">
+            {pendingPickups.map((pickup) => {
+              const child = children.find((c) => c.id === pickup.childId)
+              const submitter = members.find((m) => m.id === pickup.submittedBy)
+
+              return (
+                <div
+                  key={pickup.id}
+                  className="flex flex-col justify-between gap-4 rounded-xl border border-sky-400/30 bg-forest-950/80 p-4 text-left sm:flex-row sm:items-center"
+                >
+                  <div className="flex items-start gap-3.5">
+                    <img
+                      src={pickup.photoUrl}
+                      alt={pickup.name}
+                      className="h-14 w-14 shrink-0 rounded-full border-2 border-sky-400/70 object-cover shadow-sm"
+                    />
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <strong className="text-base font-bold text-moss-200">
+                          {pickup.name}
+                        </strong>
+                        <span className="rounded-full border border-sky-400/35 bg-sky-950/75 px-2.5 py-0.5 text-[11px] font-bold text-sky-200">
+                          {pickup.relationship}
+                        </span>
+                      </div>
+
+                      <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-200/85">
+                        <Phone className="h-3.5 w-3.5 text-moss-400" />
+                        {pickup.phone}
+                      </p>
+
+                      <p className="text-xs text-emerald-200/75">
+                        <span className="font-semibold text-moss-300">
+                          For Tamaiti:
+                        </span>{' '}
+                        {child?.name || `Child #${pickup.childId}`} •{' '}
+                        <span className="font-semibold text-moss-300">
+                          Submitted by:
+                        </span>{' '}
+                        {submitter
+                          ? `${submitter.name} (${submitter.email})`
+                          : 'Parent'}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex shrink-0 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleApprovePickup(pickup)}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-moss-500 px-3.5 py-2 text-xs font-bold text-forest-950 shadow-sm transition hover:bg-moss-400"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Approve
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeclinePickup(pickup)}
                       className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-rose-400/35 bg-rose-950/70 px-3.5 py-2 text-xs font-bold text-rose-200 transition hover:bg-rose-900/80"
                     >
                       <XCircle className="h-3.5 w-3.5" />

@@ -80,3 +80,18 @@ export interface PostComment {
   createdAt: string
   authorName?: string
 }
+
+export type PickupStatus = 'pending' | 'approved' | 'declined'
+
+export interface AuthorisedPickup {
+  id: number
+  organizationId: number
+  childId: number
+  submittedBy: string
+  name: string
+  relationship: string
+  phone: string
+  photoUrl: string
+  status: PickupStatus
+  createdAt?: string
+}

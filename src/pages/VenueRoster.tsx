@@ -12,14 +12,18 @@ import {
   LogOut,
   ShieldAlert,
   Baby,
+  UserCheck,
+  Phone,
 } from 'lucide-react'
 import { useUserProfile } from '../hooks/useUserProfile'
 import { supabase } from '../utils/supabaseClient'
 import type {
   AttendanceRecord,
   AttendanceStatus,
+  AuthorisedPickup,
   Child,
   ChildStatus,
+  PickupStatus,
   Venue,
 } from '../models/database'
 
@@ -40,6 +44,18 @@ interface AttendanceRow {
   date: string
   status: AttendanceStatus
   checked_in_by: string | null
+}
+
+interface AuthorisedPickupRow {
+  id: number
+  organization_id: number
+  child_id: number
+  submitted_by: string
+  name: string
+  relationship: string
+  phone: string
+  photo_url: string
+  status: PickupStatus
 }
 
 function mapAttendanceRow(row: AttendanceRow): AttendanceRecord {
@@ -63,6 +79,9 @@ export default function VenueRoster() {
   const [children, setChildren] = useState<Child[]>([])
   const [attendanceMap, setAttendanceMap] = useState<
     Record<number, AttendanceRecord>
+  >({})
+  const [pickupsByChild, setPickupsByChild] = useState<
+    Record<number, AuthorisedPickup[]>
   >({})
   const [selectedDate, setSelectedDate] = useState<string>(
     () => new Date().toISOString().split('T')[0],
@@ -137,11 +156,19 @@ export default function VenueRoster() {
 
       const childIds = mappedChildren.map((c) => c.id)
       if (childIds.length > 0) {
-        const attRes = await supabase
-          .from('attendance')
-          .select('id, child_id, date, status, checked_in_by')
-          .in('child_id', childIds)
-          .eq('date', selectedDate)
+        const [attRes, pickupsRes] = await Promise.all([
+          supabase
+            .from('attendance')
+            .select('id, child_id, date, status, checked_in_by')
+            .in('child_id', childIds)
+            .eq('date', selectedDate),
+          supabase
+            .from('authorised_pickups')
+            .select('*')
+            .in('child_id', childIds)
+            .eq('status', 'approved')
+            .order('name'),
+        ])
 
         if (cancelled) return
 
@@ -153,8 +180,31 @@ export default function VenueRoster() {
           }
           setAttendanceMap(nextMap)
         }
+
+        if (!pickupsRes.error && pickupsRes.data) {
+          const pMap: Record<number, AuthorisedPickup[]> = {}
+          for (const row of pickupsRes.data as AuthorisedPickupRow[]) {
+            const mapped: AuthorisedPickup = {
+              id: row.id,
+              organizationId: row.organization_id,
+              childId: row.child_id,
+              submittedBy: row.submitted_by,
+              name: row.name,
+              relationship: row.relationship,
+              phone: row.phone,
+              photoUrl: row.photo_url,
+              status: row.status,
+            }
+            if (!pMap[row.child_id]) {
+              pMap[row.child_id] = []
+            }
+            pMap[row.child_id].push(mapped)
+          }
+          setPickupsByChild(pMap)
+        }
       } else {
         setAttendanceMap({})
+        setPickupsByChild({})
       }
 
       setError(null)
@@ -321,6 +371,7 @@ export default function VenueRoster() {
           {children.map((child) => {
             const currentStatus = attendanceMap[child.id]?.status
             const isSaving = savingChildId === child.id
+            const approvedPickups = pickupsByChild[child.id] ?? []
 
             return (
               <div
@@ -409,6 +460,42 @@ export default function VenueRoster() {
                     </button>
                   </div>
                 </div>
+
+                {/* Approved Authorised Pickups Bar for Staff Verification */}
+                {approvedPickups.length > 0 && (
+                  <div className="mt-3.5 border-t border-emerald-500/15 pt-3 text-left">
+                    <div className="mb-2 inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-sky-300 uppercase">
+                      <UserCheck className="h-3.5 w-3.5" />
+                      Authorised Pickups ({approvedPickups.length})
+                    </div>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {approvedPickups.map((pickup) => (
+                        <div
+                          key={pickup.id}
+                          className="flex items-center gap-2.5 rounded-xl border border-sky-400/25 bg-forest-950/75 px-3 py-2"
+                        >
+                          <img
+                            src={pickup.photoUrl}
+                            alt={pickup.name}
+                            className="h-11 w-11 shrink-0 rounded-full border border-sky-400/60 object-cover"
+                          />
+                          <div className="min-w-0">
+                            <div className="truncate text-xs font-bold text-moss-200">
+                              {pickup.name}{' '}
+                              <span className="font-normal text-sky-300">
+                                ({pickup.relationship})
+                              </span>
+                            </div>
+                            <div className="inline-flex items-center gap-1 text-[11px] text-emerald-200/80">
+                              <Phone className="h-2.5 w-2.5 text-moss-400" />
+                              {pickup.phone}
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             )
           })}
