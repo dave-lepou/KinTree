@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ArrowLeft, ShieldAlert } from 'lucide-react'
-import { useUserProfile } from '../hooks/useUserProfile'
-import { useVenueRoster } from '../hooks/useVenueRoster'
-import RosterHeader from '../components/roster/RosterHeader'
-import RosterChildCard from '../components/roster/RosterChildCard'
+import { useUserProfile } from '../../hooks/useUserProfile'
+import { useVenueRoster } from '../../hooks/useVenueRoster'
+import RosterHeader from '../../components/roster/RosterHeader'
+import RosterChildCard from '../../components/roster/RosterChildCard'
 
 export default function VenueRoster() {
   const { venueId } = useParams<{ venueId: string }>()

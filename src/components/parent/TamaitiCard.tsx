@@ -92,16 +92,16 @@ export default function TamaitiCard({
   return (
     <article className="rounded-2xl border border-emerald-500/25 bg-forest-800/85 p-5 shadow-md">
       <div className="flex flex-col items-center justify-between gap-3 border-b border-emerald-500/15 pb-4 text-center sm:flex-row sm:text-left">
-        <div className="flex flex-col items-center gap-3.5 sm:flex-row">
+        <div className="flex flex-col items-center gap-4 sm:flex-row">
           {child.imageUrl ? (
             <img
               src={child.imageUrl}
               alt={child.name}
-              className="h-16 w-16 shrink-0 rounded-full border-2 border-moss-400/60 object-cover shadow-md"
+              className="h-20 w-20 shrink-0 rounded-full border-2 border-moss-400/70 object-cover object-top shadow-md"
             />
           ) : (
-            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border-2 border-moss-400/35 bg-forest-950 text-moss-300">
-              <Baby className="h-7 w-7" />
+            <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-full border-2 border-moss-400/35 bg-forest-950 text-moss-300">
+              <Baby className="h-8 w-8" />
             </div>
           )}
           <div>

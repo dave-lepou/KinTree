@@ -190,16 +190,16 @@ export default function Login() {
                 </div>
 
                 {/* Mandatory Profile Photo Upload */}
-                <div className="flex items-center gap-3.5 rounded-xl border border-emerald-500/25 bg-forest-950/75 p-3">
+                <div className="flex items-center gap-4 rounded-xl border border-emerald-500/25 bg-forest-950/75 p-3.5">
                   {auth.photoPreview ? (
                     <img
                       src={auth.photoPreview}
                       alt="Profile preview"
-                      className="h-14 w-14 shrink-0 rounded-full border-2 border-moss-400 object-cover"
+                      className="h-20 w-20 shrink-0 rounded-full border-2 border-moss-400 object-cover object-top shadow-md"
                     />
                   ) : (
-                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-2 border-dashed border-amber-400/60 bg-forest-900 text-amber-300">
-                      <Camera className="h-6 w-6" />
+                    <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-full border-2 border-dashed border-amber-400/60 bg-forest-900 text-amber-300">
+                      <Camera className="h-7 w-7" />
                     </div>
                   )}
 
@@ -212,7 +212,7 @@ export default function Login() {
                     <p className="text-[11px] text-emerald-200/70">
                       Required for tamariki safety &amp; identification.
                     </p>
-                    <label className="mt-1.5 inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-moss-400/40 bg-forest-900 px-2.5 py-1 text-xs font-bold text-moss-300 transition hover:border-moss-400 hover:bg-forest-800">
+                    <label className="mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-moss-400/40 bg-forest-900 px-3 py-1.5 text-xs font-bold text-moss-300 transition hover:border-moss-400 hover:bg-forest-800">
                       <Camera className="h-3.5 w-3.5" />
                       {auth.photoPreview ? 'Change Photo' : 'Choose Photo'}
                       <input

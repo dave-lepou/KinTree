@@ -127,16 +127,16 @@ export default function AuthorisedPickupsPanel({
             </span>
           </div>
 
-          <div className="flex items-center gap-3 rounded-lg border border-emerald-500/20 bg-forest-900/70 p-2.5">
+          <div className="flex items-center gap-3.5 rounded-lg border border-emerald-500/20 bg-forest-900/70 p-3">
             {photoPreview ? (
               <img
                 src={photoPreview}
                 alt="Pickup person preview"
-                className="h-12 w-12 shrink-0 rounded-full border-2 border-moss-400 object-cover"
+                className="h-16 w-16 shrink-0 rounded-full border-2 border-moss-400 object-cover object-top shadow-sm"
               />
             ) : (
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 border-dashed border-amber-400/60 bg-forest-950 text-amber-300">
-                <Camera className="h-5 w-5" />
+              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border-2 border-dashed border-amber-400/60 bg-forest-950 text-amber-300">
+                <Camera className="h-6 w-6" />
               </div>
             )}
             <div>
@@ -146,7 +146,7 @@ export default function AuthorisedPickupsPanel({
               <p className="text-[11px] text-emerald-200/70">
                 Required so kaimahi can verify identity at pick-up.
               </p>
-              <label className="mt-1 inline-flex cursor-pointer items-center gap-1 rounded-md border border-moss-400/40 bg-forest-950 px-2 py-0.5 text-[11px] font-bold text-moss-300 hover:border-moss-400">
+              <label className="mt-1.5 inline-flex cursor-pointer items-center gap-1 rounded-md border border-moss-400/40 bg-forest-950 px-2.5 py-1 text-[11px] font-bold text-moss-300 hover:border-moss-400">
                 <Camera className="h-3 w-3" />
                 {photoPreview ? 'Change Photo' : 'Choose Photo'}
                 <input
@@ -239,11 +239,11 @@ export default function AuthorisedPickupsPanel({
               key={pickup.id}
               className="flex items-center justify-between gap-2.5 rounded-xl border border-emerald-500/20 bg-forest-950/70 p-2.5"
             >
-              <div className="flex min-w-0 items-center gap-2.5">
+              <div className="flex min-w-0 items-center gap-3">
                 <img
                   src={pickup.photoUrl}
                   alt={pickup.name}
-                  className="h-11 w-11 shrink-0 rounded-full border border-moss-400/60 object-cover"
+                  className="h-14 w-14 shrink-0 rounded-full border-2 border-moss-400/60 object-cover object-top shadow-sm"
                 />
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">

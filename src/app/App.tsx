@@ -146,16 +146,16 @@ export default function App() {
           <div className="flex flex-wrap items-center justify-center gap-3 sm:justify-end">
             <Link
               to="/profile"
-              className="flex items-center gap-2.5 rounded-xl border border-transparent px-2 py-1 transition hover:border-emerald-500/30 hover:bg-forest-900/60"
+              className="flex items-center gap-3 rounded-xl border border-transparent px-2.5 py-1.5 transition hover:border-emerald-500/30 hover:bg-forest-900/60"
             >
               {profile?.avatarUrl ? (
                 <img
                   src={profile.avatarUrl}
                   alt={profile.name}
-                  className="h-9 w-9 shrink-0 rounded-full border border-moss-400/70 object-cover"
+                  className="h-12 w-12 shrink-0 rounded-full border-2 border-moss-400/80 object-cover object-top shadow-sm"
                 />
               ) : (
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-emerald-500/35 bg-forest-950 text-xs font-bold text-moss-300">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 border-emerald-500/35 bg-forest-950 text-sm font-bold text-moss-300">
                   {(profile?.name || session.user.email || 'U')
                     .charAt(0)
                     .toUpperCase()}

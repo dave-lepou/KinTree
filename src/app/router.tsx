@@ -5,7 +5,7 @@ import {
 } from 'react-router'
 import App from './App'
 import Home from '../pages/Home'
-import VenueRoster from '../pages/VenueRoster'
+import VenueRoster from '../components/roster/VenueRoster'
 import KidzZone from '../pages/KidzZone'
 import PrivateFeed from '../pages/PrivateFeed'
 import AdminManage from '../pages/AdminManage'

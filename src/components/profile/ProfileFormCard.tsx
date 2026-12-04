@@ -124,17 +124,17 @@ export default function ProfileFormCard({
 
   return (
     <section className="rounded-2xl border border-emerald-500/25 bg-forest-800/90 p-6 text-left shadow-lg">
-      <div className="mb-5 flex flex-col items-center gap-4 border-b border-emerald-500/20 pb-5 sm:flex-row">
+      <div className="mb-5 flex flex-col items-center gap-5 border-b border-emerald-500/20 pb-5 sm:flex-row">
         <div className="relative">
           {previewUrl ? (
             <img
               src={previewUrl}
               alt={name}
-              className="h-24 w-24 rounded-full border-2 border-moss-400 object-cover shadow-md"
+              className="h-28 w-28 rounded-full border-2 border-moss-400 object-cover object-top shadow-md"
             />
           ) : (
-            <div className="flex h-24 w-24 items-center justify-center rounded-full border-2 border-dashed border-amber-400/60 bg-forest-950 text-amber-300">
-              <Camera className="h-8 w-8" />
+            <div className="flex h-28 w-28 items-center justify-center rounded-full border-2 border-dashed border-amber-400/60 bg-forest-950 text-amber-300">
+              <Camera className="h-9 w-9" />
             </div>
           )}
         </div>

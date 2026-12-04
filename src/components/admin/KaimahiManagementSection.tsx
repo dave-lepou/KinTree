@@ -68,15 +68,15 @@ export default function KaimahiManagementSection({
                   className="rounded-xl border border-emerald-500/20 bg-forest-950/75 p-4"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-3.5">
                       {member.avatarUrl ? (
                         <img
                           src={member.avatarUrl}
                           alt={member.name}
-                          className="h-11 w-11 shrink-0 rounded-full border border-moss-400/50 object-cover"
+                          className="h-14 w-14 shrink-0 rounded-full border-2 border-moss-400/60 object-cover object-top shadow-sm"
                         />
                       ) : (
-                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-emerald-500/30 bg-forest-900 text-xs font-bold text-moss-300">
+                        <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-emerald-500/30 bg-forest-900 text-sm font-bold text-moss-300">
                           {member.name.charAt(0).toUpperCase()}
                         </div>
                       )}

@@ -32,16 +32,16 @@ export default function RosterChildCard({
   return (
     <div className="rounded-2xl border border-emerald-500/25 bg-forest-800/85 p-4 shadow-md sm:p-5">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div className="flex flex-col items-center gap-3.5 text-center sm:flex-row sm:text-left">
+        <div className="flex flex-col items-center gap-4 text-center sm:flex-row sm:text-left">
           {child.imageUrl ? (
             <img
               src={child.imageUrl}
               alt={child.name}
-              className="h-16 w-16 shrink-0 rounded-full border-2 border-moss-400/65 object-cover shadow-md"
+              className="h-20 w-20 shrink-0 rounded-full border-2 border-moss-400/70 object-cover object-top shadow-md"
             />
           ) : (
-            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border-2 border-moss-400/35 bg-forest-950 text-moss-300">
-              <Baby className="h-7 w-7" />
+            <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-full border-2 border-moss-400/35 bg-forest-950 text-moss-300">
+              <Baby className="h-8 w-8" />
             </div>
           )}
 
@@ -121,12 +121,12 @@ export default function RosterChildCard({
             {approvedPickups.map((pickup) => (
               <div
                 key={pickup.id}
-                className="flex items-center gap-2.5 rounded-xl border border-sky-400/25 bg-forest-950/75 px-3 py-2"
+                className="flex items-center gap-3 rounded-xl border border-sky-400/25 bg-forest-950/75 px-3 py-2"
               >
                 <img
                   src={pickup.photoUrl}
                   alt={pickup.name}
-                  className="h-11 w-11 shrink-0 rounded-full border border-sky-400/60 object-cover"
+                  className="h-14 w-14 shrink-0 rounded-full border-2 border-sky-400/60 object-cover object-top shadow-sm"
                 />
                 <div className="min-w-0">
                   <div className="truncate text-xs font-bold text-moss-200">

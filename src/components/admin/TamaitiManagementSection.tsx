@@ -152,10 +152,10 @@ export default function TamaitiManagementSection({
               <img
                 src={childPhotoPreview}
                 alt="Tamaiti preview"
-                className="h-14 w-14 shrink-0 rounded-full border-2 border-moss-400 object-cover"
+                className="h-16 w-16 shrink-0 rounded-full border-2 border-moss-400 object-cover object-top shadow-sm"
               />
             ) : (
-              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-2 border-dashed border-amber-400/60 bg-forest-900 text-amber-300">
+              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border-2 border-dashed border-amber-400/60 bg-forest-900 text-amber-300">
                 <Camera className="h-6 w-6" />
               </div>
             )}
@@ -300,15 +300,15 @@ export default function TamaitiManagementSection({
                 >
                   {isEditing ? (
                     <div className="space-y-3">
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-3.5">
                         {editPhotoPreview ? (
                           <img
                             src={editPhotoPreview}
                             alt={editName}
-                            className="h-14 w-14 shrink-0 rounded-full border-2 border-moss-400 object-cover"
+                            className="h-16 w-16 shrink-0 rounded-full border-2 border-moss-400 object-cover object-top shadow-sm"
                           />
                         ) : (
-                          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-2 border-dashed border-amber-400/60 bg-forest-900 text-amber-300">
+                          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border-2 border-dashed border-amber-400/60 bg-forest-900 text-amber-300">
                             <Camera className="h-6 w-6" />
                           </div>
                         )}
@@ -407,11 +407,11 @@ export default function TamaitiManagementSection({
                           <img
                             src={child.imageUrl}
                             alt={child.name}
-                            className="h-14 w-14 shrink-0 rounded-full border-2 border-moss-400/60 object-cover shadow-sm"
+                            className="h-16 w-16 shrink-0 rounded-full border-2 border-moss-400/60 object-cover object-top shadow-sm"
                           />
                         ) : (
-                          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-emerald-500/30 bg-forest-900 text-moss-300">
-                            <Baby className="h-6 w-6" />
+                          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border border-emerald-500/30 bg-forest-900 text-moss-300">
+                            <Baby className="h-7 w-7" />
                           </div>
                         )}
 
