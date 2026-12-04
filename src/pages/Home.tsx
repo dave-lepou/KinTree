@@ -4,7 +4,33 @@ import { MapPin, ArrowRight, Building2 } from 'lucide-react'
 import { useUserProfile } from '../hooks/useUserProfile'
 import { supabase } from '../utils/supabaseClient'
 import type { Venue } from '../models/database'
-import ParentDashboard from '../components/ParentDashboard'
+import ParentDashboard from '../components/parent/ParentDashboard'
+
+interface VenueRow {
+  id: number
+  organization_id: number
+  name: string
+  address: string | null
+}
+
+interface VenueJoinRow {
+  venue_id: number | null
+  venues: VenueRow | VenueRow[] | null
+}
+
+function unwrapVenue(venues: VenueRow | VenueRow[] | null): VenueRow | null {
+  if (!venues) return null
+  return Array.isArray(venues) ? (venues[0] ?? null) : venues
+}
+
+function mapVenueRow(v: VenueRow): Venue {
+  return {
+    id: v.id,
+    organizationId: v.organization_id,
+    name: v.name,
+    address: v.address,
+  }
+}
 
 export default function Home() {
   const { profile } = useUserProfile()
@@ -22,7 +48,7 @@ export default function Home() {
       setError(null)
 
       if (profile.role === 'admin') {
-        const { data, error } = await supabase
+        const { data, error: fetchError } = await supabase
           .from('venues')
           .select('id, organization_id, name, address')
           .eq('organization_id', profile.organizationId)
@@ -30,45 +56,31 @@ export default function Home() {
 
         if (cancelled) return
 
-        if (error) {
-          setError(error.message)
+        if (fetchError) {
+          setError(fetchError.message)
         } else if (data) {
-          setVenues(
-            data.map((v) => ({
-              id: v.id,
-              organizationId: v.organization_id,
-              name: v.name,
-              address: v.address,
-            })),
-          )
+          setVenues((data as VenueRow[]).map(mapVenueRow))
         }
       } else if (profile.role === 'staff') {
-        const { data, error } = await supabase
+        const { data, error: fetchError } = await supabase
           .from('staff_venues')
           .select('venue_id, venues(id, organization_id, name, address)')
           .eq('profile_id', profile.id)
 
         if (cancelled) return
 
-        if (error) {
-          setError(error.message)
+        if (fetchError) {
+          setError(fetchError.message)
         } else if (data) {
-          const mappedVenues: Venue[] = data
-            .map((row: any) =>
-              Array.isArray(row.venues) ? row.venues[0] : row.venues,
-            )
-            .filter(Boolean)
-            .map((v: any) => ({
-              id: v.id,
-              organizationId: v.organization_id,
-              name: v.name,
-              address: v.address,
-            }))
-            .sort((a: Venue, b: Venue) => a.name.localeCompare(b.name))
+          const mappedVenues = (data as VenueJoinRow[])
+            .map((row) => unwrapVenue(row.venues))
+            .filter((v): v is VenueRow => Boolean(v))
+            .map(mapVenueRow)
+            .sort((a, b) => a.name.localeCompare(b.name))
           setVenues(mappedVenues)
         }
       } else {
-        const { data, error } = await supabase
+        const { data, error: fetchError } = await supabase
           .from('children')
           .select('venue_id, venues(id, organization_id, name, address)')
           .eq('parent_id', profile.id)
@@ -76,17 +88,12 @@ export default function Home() {
 
         if (cancelled) return
 
-        if (!error && data) {
+        if (!fetchError && data) {
           const uniqueVenuesMap = new Map<number, Venue>()
-          for (const row of data as any[]) {
-            const v = Array.isArray(row.venues) ? row.venues[0] : row.venues
+          for (const row of data as VenueJoinRow[]) {
+            const v = unwrapVenue(row.venues)
             if (v && !uniqueVenuesMap.has(v.id)) {
-              uniqueVenuesMap.set(v.id, {
-                id: v.id,
-                organizationId: v.organization_id,
-                name: v.name,
-                address: v.address,
-              })
+              uniqueVenuesMap.set(v.id, mapVenueRow(v))
             }
           }
           setParentVenues(Array.from(uniqueVenuesMap.values()))

@@ -10,9 +10,9 @@ import {
   UserCircle,
   LogOut,
 } from 'lucide-react'
-import { supabase } from './utils/supabaseClient'
-import type { UserProfile } from './models/database'
-import Login from './components/Login'
+import { supabase } from '../utils/supabaseClient'
+import type { UserProfile } from '../models/database'
+import Login from '../pages/Login'
 
 export default function App() {
   const { pathname } = useLocation()

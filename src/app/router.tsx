@@ -4,13 +4,13 @@ import {
   Route,
 } from 'react-router'
 import App from './App'
-import Home from './pages/Home'
-import VenueRoster from './pages/VenueRoster'
-import KidzZone from './pages/KidzZone'
-import PrivateFeed from './components/PrivateFeed'
-import AdminManage from './pages/AdminManage'
-import StaffZone from './pages/StaffZone'
-import ProfilePage from './pages/ProfilePage'
+import Home from '../pages/Home'
+import VenueRoster from '../pages/VenueRoster'
+import KidzZone from '../pages/KidzZone'
+import PrivateFeed from '../pages/PrivateFeed'
+import AdminManage from '../pages/AdminManage'
+import StaffZone from '../pages/StaffZone'
+import ProfilePage from '../pages/ProfilePage'
 
 const routes = createRoutesFromElements(
   <Route path="/" element={<App />}>
