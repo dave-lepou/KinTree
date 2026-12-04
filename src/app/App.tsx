@@ -12,7 +12,7 @@ import {
 } from 'lucide-react'
 import { supabase } from '../utils/supabaseClient'
 import type { UserProfile } from '../models/database'
-import Login from '../pages/Login'
+import Login from '../components/auth/Login'
 
 export default function App() {
   const { pathname } = useLocation()

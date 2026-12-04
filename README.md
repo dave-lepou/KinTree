@@ -27,6 +27,7 @@ src/
 │   └── AdminManage.tsx          # Admin governance (invite codes, enrolments, pickups, sites, roles)
 ├── hooks/
 │   ├── useUserProfile.ts        # Reads logged-in UserProfile from React Router <Outlet/> context
+│   ├── useAuthForm.ts           # Auth state, mandatory photo upload, & provider/invite metadata builder
 │   ├── useAdminManageData.ts    # Admin governance queries & mutations
 │   ├── useParentDashboardData.ts# Whānau children, attendance, & authorised pickups state/mutations
 │   ├── useVenueRosterData.ts    # Venue details, enrolled roster, daily attendance, & approved pickups
@@ -35,7 +36,9 @@ src/
 │   └── useProfilePageData.ts    # Fresh profile sync, photo upload, & org team directory queries
 ├── components/
 │   ├── auth/
-│   │   └── Login.tsx            # Sign-in & role-scoped invite-code registration with required photo
+│   │   ├── Login.tsx                  # Modular 3-way sign-in & sign-up shell with required photo
+│   │   ├── WhanauSignupFields.tsx   # Parent/whānau contact & home address registration inputs
+│   │   └── ProviderSignupFields.tsx # Multi-site provider organisation & initial venues setup form
 │   ├── parent/
 │   │   ├── ParentDashboard.tsx  # Whānau dashboard coordinator
 │   │   └── ...                  # Child cards, enrolment request form, & authorised pickup modals/lists
@@ -68,7 +71,31 @@ src/
 
 	5.	**`src/models/database.ts` (Data Shapes & Types):** Defines TypeScript interfaces (UserProfile, Organization, UserRole, Child, AttendanceRecord, AuthorisedPickup, Venue, Post) so the frontend knows the exact shape of data returned from Supabase.
 
+	6.	1.	**`src/main.tsx` (The Starting Point):** Mounts the React app to the browser and wraps everything in so navigation works across the app.
+
+	2.	**`src/app/router.tsx` (The Traffic Controller):** Maps URL paths (like /, /profile, /venues/:venueId, /kidz-zone, /staff-zone, /admin) to page components inside src/pages/.
+
+	3.	**`src/app/App.tsx` (The Main Shell & Session Tracker):** Acts as the persistent page layout. It checks active sessions (getSession), listens for auth changes (onAuthStateChange), hydrates the user's profile and avatar in the header, and renders role-gated navigation.
+
+	4.	**`src/utils/supabaseClient.ts` (The Database Bridge):** Reads your Supabase keys from .env and creates a reusable supabase client so hooks and components can talk to PostgreSQL, Auth, and Storage buckets.
+
+	5.	**`src/models/database.ts` (Data Shapes & Types):** Defines TypeScript interfaces (UserProfile, Organization, UserRole, Child, AttendanceRecord, AuthorisedPickup, Venue, Post) so the frontend knows the exact shape of data returned from Supabase.
+
 	6.	**`src/hooks/` (Data & State Layer):** Custom hooks (useUserProfile, useAdminManageData, useParentDashboardData, useVenueRosterData, useKidzZoneFeed, useStaffZoneData, useProfilePageData) encapsulate Supabase queries, mutations, and Storage uploads away from UI presentation.
+
+	7.	**`src/components/auth/` (Login.tsx, WhanauSignupFields.tsx, ProviderSignupFields.tsx):** Modular authentication and 3-way registration flow supporting sign-in (signInWithPassword), mandatory profile photo uploads, invite-code onboarding for Whānau/Parents and Kaimahi/Staff, and self-service multi-site Childcare Provider registration.
+
+	8.	**`src/pages/Home.tsx & src/components/parent/ParentDashboard.tsx` (Role-Based Dashboards):** Renders organization/assigned venues for admin and staff, or the Whānau portal (enrolled tamariki, daily attendance badges, enrolment requests, and authorised pickups) for parent users.
+
+	9.	**`src/pages/VenueRoster.tsx & src/components/roster/` (Daily Roll Call & Door Verification):** Displays enrolled children at a selected venue with circular photo avatars, medical/dietary alerts, approved authorised pickups, and daily attendance controls (present, absent, picked-up).
+
+	10.	**`src/pages/ProfilePage.tsx & src/components/profile/` (Role-Scoped Profiles & Kaimahi Directory):** Lets users manage their mandatory profile photo and role-specific contact details while giving parents a kaimahi & leadership directory with photos and bios.
+
+	11.	**`src/pages/KidzZone.tsx, src/pages/StaffZone.tsx, & src/components/PrivateFeed.tsx` (Community, Whānau & Internal Spaces):** Separates public Kidz Zone moments, family-scoped Private Feed posts, and staff/admin-only operational announcements and shift handovers.
+
+	12.	**`src/pages/AdminManage.tsx & src/components/admin/` (Admin Governance):** Allows administrators to manage organization invite codes, review and approve/decline whānau enrolment and authorised pickup requests, enrol/edit tamariki with mandatory photos, manage venues, assign member roles, and allocate staff to specific sites (staff_venues).
+	
+  13. **`supabase/rls_policies.sql` (Database Security):** PostgreSQL Row Level Security and Storage bucket policies ensuring multi-tenant isolation, child safety, and role-scoped access across profiles, children, attendance, authorised_pickups, venues, staff_venues, posts, and profile-photos.
 
 	7.	**`src/components/auth/Login.tsx` (Authentication & Role-Scoped Sign-Up):** Handles sign-in (signInWithPassword) and invite-code registration (signUp) with mandatory profile photo uploads and role-specific onboarding fields for Whānau/Parents and Kaimahi/Staff.
 
@@ -83,6 +110,8 @@ src/
 	12.	**`src/pages/AdminManage.tsx & src/components/admin/` (Admin Governance):** Allows administrators to manage organization invite codes, review and approve/decline whānau enrolment and authorised pickup requests, enrol/edit tamariki with mandatory photos, manage venues, assign member roles, and allocate staff to specific sites (staff_venues).
 	
   13. **`supabase/rls_policies.sql` (Database Security):** PostgreSQL Row Level Security and Storage bucket policies ensuring multi-tenant isolation, child safety, and role-scoped access across profiles, children, attendance, authorised_pickups, venues, staff_venues, posts, and profile-photos.
+
+  14. **`supabase/multi_site_provider_signup.sql` (Multi-Organisation Onboarding Trigger):** Extends public.organizations with provider contact/region metadata and upgrades the handle_new_user() SECURITY DEFINER trigger to atomically create organisations, multiple initial venues, staff_venues assignments, admin profiles, and unique Whānau & Kaimahi invite codes.
 
 ---
 
@@ -183,6 +212,12 @@ npm run dev
 -	Reorganized the frontend into clear architectural layers: src/app/ (layout shell and router), src/pages/ (route-level coordinators), src/hooks/ (domain data and Supabase mutation hooks), and src/components/feature/ (focused UI sub-components across auth/, admin/, parent/, roster/, kidz-zone/, staff-zone/, and profile/).
 -	Extracted monolithic page logic into dedicated custom hooks (useAdminManageData, useParentDashboardData, useVenueRosterData, useKidzZoneFeed, useStaffZoneData, useProfilePageData) and eliminated any casts in favor of strict TypeScript Supabase row interfaces.
 -	Aligned state management with React 19 lint standards by deriving loading/display state cleanly and avoiding synchronous setState calls inside useEffect.
+
+### Phase 14: Multi-Site Provider Sign-Up & Modular Auth Architecture
+- **Self-Service Childcare Provider Onboarding:** Added a 3-way registration selector (`Whānau`, `Kaimahi`, `Provider`) allowing new childcare providers to register their organisation, configure one or more initial sites/venues, and automatically generate unique `WHANAU-XXXXXX` and `KAIMAHI-XXXXXX` invite codes.
+- **Atomic Database Provisioning:** Extended `public.organizations` (`contact_email`, `contact_phone`, `region`) and upgraded the PostgreSQL `handle_new_user()` trigger to atomically provision the organisation, admin profile (with mandatory photo), initial venues, and `staff_venues` mappings in a single transaction.
+- **Modular Auth Refactor:** Extracted state management, photo upload handling, and validation out of `Login.tsx` into `src/hooks/useAuthForm.ts`, `WhanauSignupFields.tsx`, and `ProviderSignupFields.tsx`.
+
 
 ---
 

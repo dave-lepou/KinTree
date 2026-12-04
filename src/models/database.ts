@@ -95,3 +95,14 @@ export interface AuthorisedPickup {
   status: PickupStatus
   createdAt?: string
 }
+
+export interface Organization {
+  id: number
+  name: string
+  inviteCode?: string | null
+  staffInviteCode?: string | null
+  contactEmail?: string | null
+  contactPhone?: string | null
+  region?: string | null
+  createdAt?: string
+}
